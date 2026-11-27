@@ -143,7 +143,7 @@ const HINDI_NUMBERS: Array<[number, string[]]> = [
   [33, ['taintees', 'taintis', 'tetis', 'tentis', 'तैंतीस']],
   [34, ['chauntees', 'chauntis', 'chautis', 'chontis', 'चौंतीस']],
   [35, ['paintees', 'paintis', 'pentis', 'पैंतीस']],
-  [36, ['chhattees', 'chhattis', 'chattis', 'छत्तीस']],
+  [36, ['chhattis', 'chhattees', 'chattis', 'छत्तीस']],
   [37, ['saintees', 'saintis', 'sentis', 'सैंतीस']],
   [38, ['adtees', 'adtis', 'artis', 'artees', 'arhtis', 'अड़तीस']],
   [39, ['untaalees', 'untalis', 'untalees', 'उनतालीस']],
