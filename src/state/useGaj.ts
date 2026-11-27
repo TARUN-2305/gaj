@@ -1,0 +1,321 @@
+/**
+ * The app controller: owns the session state and wires every input tier
+ * (mic, on-device mic, typed box, demo buttons) into the one state machine,
+ * then executes its effects (speak, persist, save).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MeasurementRecord, Order, Tier } from '../domain/types';
+import { enableOnDevice, Recognizer, requestMic, speechApi, type RecFailure } from '../speech/recognizer';
+import { cancelSpeech, onSpeakerStatus, speak, type SpeakerStatus } from '../speech/speaker';
+import * as store from './db';
+import { prompts, type Lang, type Prompt } from './prompts';
+import { begin, handle, initialState, stop, type Effect, type SessionState, type Utterance } from './session';
+
+const LANG_KEY = 'gaj.lang';
+
+function loadLang(): Lang {
+  try {
+    const v = localStorage.getItem(LANG_KEY);
+    if (v === 'hi-IN' || v === 'kn-IN' || v === 'en-IN') return v;
+  } catch {
+    /* private mode */
+  }
+  return 'hi-IN';
+}
+
+const newId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+export interface MicInfo {
+  /** what the next utterance will come from */
+  tier: Tier;
+  listening: boolean;
+  failure?: RecFailure;
+  onDevice: boolean;
+  onDeviceMessage?: string;
+  apiPresent: boolean;
+}
+
+export function useGaj() {
+  const [lang, setLangState] = useState<Lang>(loadLang);
+  const [session, setSession] = useState<SessionState>(() => initialState(lang));
+  const sessionRef = useRef(session);
+  /** the machine's phase, unaffected by the transient on-screen PARSING */
+  const phaseBeforeParsing = useRef(session.phase);
+  const [records, setRecords] = useState<MeasurementRecord[]>([]);
+  const recordsRef = useRef<MeasurementRecord[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [interim, setInterim] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  const [typedOpen, setTypedOpen] = useState(false);
+  const [speaker, setSpeaker] = useState<SpeakerStatus>({ ttsUnavailable: false, fallback: false });
+  const [mic, setMic] = useState<MicInfo>({
+    tier: speechApi() ? 1 : 3,
+    listening: false,
+    onDevice: false,
+    apiPresent: !!speechApi(),
+  });
+  const recRef = useRef<Recognizer>(new Recognizer());
+  const chain = useRef<Promise<void>>(Promise.resolve());
+
+  const commit = useCallback((s: SessionState) => {
+    sessionRef.current = s;
+    setSession(s);
+  }, []);
+
+  const reload = useCallback(async () => {
+    const [r, o] = await Promise.all([store.allRecords(), store.allOrders()]);
+    recordsRef.current = r;
+    setRecords(r);
+    setOrders(o);
+  }, []);
+
+  useEffect(() => {
+    void store.ensureSeeded().then(reload);
+    const off = onSpeakerStatus(setSpeaker);
+    if (!speechApi()) setTypedOpen(true);
+    return () => {
+      off();
+    };
+  }, [reload]);
+
+  // a backgrounded tab kills recognition; pick it up again on return
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && recRef.current.running) recRef.current.restart();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  const say = useCallback(async (p: Prompt) => {
+    const rec = recRef.current;
+    rec.suspend();
+    setSpeaking(true);
+    try {
+      await speak(p, sessionRef.current.lang);
+    } finally {
+      setSpeaking(false);
+      rec.resume();
+    }
+  }, []);
+
+  const runEffects = useCallback(
+    async (effects: Effect[]) => {
+      let dirty = false;
+      for (const e of effects) {
+        switch (e.type) {
+          case 'say':
+            await say(e.prompt);
+            break;
+          case 'persistDraft':
+            await store.putDraft(e.draft);
+            break;
+          case 'clearDraft':
+            await store.clearDraft();
+            break;
+          case 'saveRecord':
+            await store.saveRecord(e.record);
+            dirty = true;
+            break;
+          case 'saveOrder':
+            await store.saveOrder(e.order);
+            dirty = true;
+            break;
+          case 'stopListening':
+            recRef.current.stop();
+            setMic((m) => ({ ...m, listening: false }));
+            break;
+        }
+      }
+      if (dirty) await reload();
+    },
+    [reload, say],
+  );
+
+  const enqueue = useCallback((job: () => Promise<void>) => {
+    chain.current = chain.current.then(job).catch((err) => console.error(err));
+    return chain.current;
+  }, []);
+
+  /** Every tier ends up here. */
+  const submit = useCallback(
+    (u: Utterance) =>
+      enqueue(async () => {
+        const real = phaseBeforeParsing.current;
+        if (real === 'IDLE') return;
+        // PARSING is shown on screen while the utterance is processed
+        commit({ ...sessionRef.current, phase: 'PARSING', lastHeard: u.transcript });
+        const step = handle({ ...sessionRef.current, phase: real }, u, {
+          now: Date.now(),
+          newId,
+          records: recordsRef.current,
+        });
+        phaseBeforeParsing.current = step.state.phase;
+        commit(step.state);
+        setMic((m) => ({ ...m, tier: u.tier }));
+        await runEffects(step.effects);
+      }),
+    [commit, enqueue, runEffects],
+  );
+
+  const onFailure = useCallback((kind: RecFailure, detail?: string) => {
+    if (kind === 'language-not-supported' && detail === 'on-device') {
+      setMic((m) => ({ ...m, onDevice: false, tier: 1, onDeviceMessage: 'On-device not supported for this language — using cloud speech.' }));
+      return;
+    }
+    setTypedOpen(true); // Tier 3
+    setMic((m) => ({ ...m, listening: false, failure: kind, tier: 3 }));
+  }, []);
+
+  const startMic = useCallback(async () => {
+    if (!speechApi()) {
+      onFailure('no-api');
+      return;
+    }
+    const perm = await requestMic();
+    if (perm !== 'ok') {
+      onFailure(perm === 'denied' ? 'not-allowed' : 'audio-capture');
+      return;
+    }
+    const rec = recRef.current;
+    rec.start({
+      lang: sessionRef.current.lang,
+      onEvent: (e) => {
+        if (!e.isFinal) {
+          setInterim(e.transcript);
+          return;
+        }
+        setInterim('');
+        void submit({ transcript: e.transcript, confidence: e.confidence, tier: e.tier });
+      },
+      onFailure,
+      onListening: (listening) => setMic((m) => ({ ...m, listening })),
+    });
+    setMic((m) => ({ ...m, failure: undefined, tier: rec.processLocally ? 2 : 1 }));
+  }, [onFailure, submit]);
+
+  /** The one tap. */
+  const startSession = useCallback(
+    (withMic = true) =>
+      enqueue(async () => {
+        const partial = await store.getDraft();
+        const step = begin(sessionRef.current, partial);
+        phaseBeforeParsing.current = step.state.phase;
+        commit(step.state);
+        await runEffects(step.effects);
+        if (withMic) await startMic();
+      }),
+    [commit, enqueue, runEffects, startMic],
+  );
+
+  const stopSession = useCallback(() => {
+    cancelSpeech();
+    recRef.current.stop();
+    const s = stop(sessionRef.current).state;
+    phaseBeforeParsing.current = s.phase;
+    commit(s);
+    setInterim('');
+  }, [commit]);
+
+  /** Tier 4: a canned line through the identical pipeline. */
+  const playDemo = useCallback(
+    async (transcript: string, confidence: number) => {
+      if (sessionRef.current.phase === 'IDLE') await startSession(false);
+      await submit({ transcript, confidence, tier: 4 });
+    },
+    [startSession, submit],
+  );
+
+  /** Tier 3: typed transcript, confidence 1. */
+  const submitTyped = useCallback(
+    async (transcript: string) => {
+      if (sessionRef.current.phase === 'IDLE') await startSession(false);
+      await submit({ transcript, confidence: 1, tier: 3 });
+    },
+    [startSession, submit],
+  );
+
+  const setLang = useCallback(
+    (l: Lang) => {
+      setLangState(l);
+      try {
+        localStorage.setItem(LANG_KEY, l);
+      } catch {
+        /* private mode */
+      }
+      commit({ ...sessionRef.current, lang: l });
+      recRef.current.restart({ lang: l });
+    },
+    [commit],
+  );
+
+  /** Tier 2 toggle. */
+  const toggleOnDevice = useCallback(async () => {
+    const rec = recRef.current;
+    if (rec.processLocally) {
+      rec.processLocally = false;
+      rec.restart();
+      setMic((m) => ({ ...m, onDevice: false, tier: 1, onDeviceMessage: 'Using cloud speech.' }));
+      return;
+    }
+    setMic((m) => ({ ...m, onDeviceMessage: 'Checking on-device speech…' }));
+    const r = await enableOnDevice(sessionRef.current.lang);
+    if (r.ok) {
+      rec.processLocally = true;
+      rec.restart();
+      setMic((m) => ({ ...m, onDevice: true, tier: 2, onDeviceMessage: `On-device speech ready (${r.status}).` }));
+    } else {
+      setMic((m) => ({
+        ...m,
+        onDevice: false,
+        onDeviceMessage: `On-device speech not available for ${sessionRef.current.lang} here (${r.status}). Using cloud speech.`,
+      }));
+    }
+  }, []);
+
+  const readAloud = useCallback(
+    (r: MeasurementRecord) =>
+      enqueue(() => say(prompts.recordSet(sessionRef.current.lang, r.customerName, r.garment, r.values))),
+    [enqueue, say],
+  );
+
+  const removeRecord = useCallback(
+    async (id: string) => {
+      await store.deleteRecord(id);
+      await reload();
+    },
+    [reload],
+  );
+
+  const wipe = useCallback(async () => {
+    await store.wipeAll();
+    await reload();
+  }, [reload]);
+
+  return {
+    lang,
+    setLang,
+    session,
+    records,
+    orders,
+    interim,
+    speaking,
+    speaker,
+    mic,
+    typedOpen,
+    setTypedOpen,
+    startSession,
+    stopSession,
+    playDemo,
+    submitTyped,
+    toggleOnDevice,
+    readAloud,
+    removeRecord,
+    wipe,
+  };
+}
+
+export type Gaj = ReturnType<typeof useGaj>;

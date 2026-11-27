@@ -3,10 +3,29 @@
 @tailwind utilities;
 
 html {
-  font-size: 20px;
+  font-size: 20px; /* minimum body text; the tailor is at arm's length */
+  color-scheme: dark;
 }
 
 body {
   @apply bg-gray-950 text-white antialiased;
   min-width: 360px;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'Nirmala UI',
+    'Noto Sans',
+    'Noto Sans Kannada',
+    'Noto Sans Devanagari',
+    'Tunga',
+    'Mangal',
+    sans-serif;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
 }
