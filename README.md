@@ -17,10 +17,51 @@ docker compose up
 
 Open **http://localhost:8080**. That's all.
 
-**There are no environment variables.** No `.env`, no API keys, no backend, no
-database server. Everything stays in the browser's IndexedDB on this device.
+- **No keys and no `.env` are required.** Two services start: the app (port 8080) and a
+  speech service it reaches internally at `/api`.
+- **First start downloads ~560 MB** of public open-source speech models (no login, no token)
+  into a Docker volume. The app is usable at once: it shows "Kannada listening model
+  downloading 42%" and uses browser speech until the models are ready (a minute or two on a
+  normal connection). Later starts are instant.
+- **Optional:** copy `.env.example` to `.env` and add a Sarvam AI key for cloud-quality
+  Kannada and Hindi speech. Without it, everything runs on open-source models on your machine.
 
-For development: `npm ci && npm run dev` (also port 8080).
+Development: `npm ci && npm run dev` for the app (port 8080). Run the speech service with
+`docker build -t gaj-speech speech && docker run -p 8765:8000 -v gaj-models:/models gaj-speech`
+(Vite proxies `/api` to it). Speech self-test: `docker compose exec speech python selftest.py`.
+
+## How Gaj listens and speaks
+
+```
+ browser                               speech service (Docker, CPU)
+ ───────                               ──────────────────────────────────────────────
+ mic → echo/noise cancel → VAD  ──WAV──▶ /api/asr   Sarvam saaras:v4   (only if key set)
+   (cuts one phrase per pause)           └─ else ─▶ IndicConformer Kannada / Hindi (AI4Bharat)
+                                                    Whisper tiny English (OpenAI)
+ parser + state machine (local)
+ audio ◀───────────────────────WAV──── /api/tts   Sarvam bulbul:v4-flash (only if key set)
+                                           └─ else ─▶ Piper voices: Kannada, Hindi, English
+```
+
+Each step falls back to the next on any failure (bad key, no credit, no network, model still
+downloading, service down): **Sarvam → open source on this server → browser speech → typed
+box**. The status line always says which engine is listening and which voice is speaking.
+
+| Job | Default engine (open source, runs locally) | Licence | Optional cloud |
+|---|---|---|---|
+| Kannada speech-to-text | [IndicConformer](https://github.com/AI4Bharat/IndicConformerASR) per-language int8 ONNX ([pack](https://huggingface.co/nmukthap/vertexvoice-indic)) on onnxruntime | MIT model, Apache-2.0 pack | Sarvam `saaras:v4` |
+| Hindi speech-to-text | IndicConformer Hindi (same pack) | MIT / Apache-2.0 | Sarvam `saaras:v4` |
+| English speech-to-text | [Whisper tiny](https://huggingface.co/openai/whisper-tiny) int8 via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) ([pack](https://huggingface.co/ippocode/indic-asr-onnx)) | Apache-2.0 | Sarvam `saaras:v4` |
+| Kannada voice | [Piper](https://github.com/OHF-Voice/piper1-gpl) `kn_IN-syspin_male-medium` ([voice](https://huggingface.co/micahchoo/piper-kn)) | Piper GPL-3.0; voice CC-BY-4.0 data, research-base caveat on its card | Sarvam `bulbul:v4-flash` (`chaitra_kn_conversation`) |
+| Hindi voice | Piper `hi_IN-pratham-medium` ([voices](https://huggingface.co/rhasspy/piper-voices)) | MIT repo, see model card | Sarvam `bulbul:v4-flash` |
+| English voice | Piper `en_US-lessac-medium` | MIT repo, see model card | Sarvam `bulbul:v4-flash` |
+
+IndicConformer was chosen over Whisper for Kannada and Hindi after a side-by-side test on the
+same clips. Whisper tiny (Kannada) heard ಎದೆ ಮೂವತ್ತಾರು (chest 36) as "ಯದೆ ಮೂರು" (3);
+IndicConformer returned ಎದೆ ಮೂವತ್ತಾರ, which the parser reads as 36. It also gives a real
+per-token confidence, so "say that again" is driven by the model, not a guess. The official 600M
+multilingual IndicConformer needs a Hugging Face login, so `docker compose up` could not fetch
+it; the per-language packs are public.
 
 ## Try it without a microphone (demo mode)
 
@@ -78,9 +119,9 @@ Kannada script (ಚೆಸ್ಟ್, ವೇಸ್ಟ್, ಸ್ಲೀವ್).
 
 | Tier | Input | When |
 |---|---|---|
-| 1 | Web Speech API, cloud recognition | default where `SpeechRecognition` exists |
-| 2 | Web Speech API, **on-device** (`processLocally`) | "Offline mode" button: `available()` → `install()` if downloadable |
-| 3 | Typed transcript box | always there, collapsed; opens itself on `not-allowed`, `network`, or no speech API |
+| 1 | Cloud recognition: Sarvam (with a key), or the browser's Web Speech API | key set, or the speech service is unavailable |
+| 2 | **Open-source recognition on this server** (IndicConformer, Whisper), or the browser's on-device mode | default once models are downloaded |
+| 3 | Typed transcript box | always there, collapsed; opens itself when the mic is blocked or no engine is available |
 | 4 | Demo utterances | buttons on the home screen |
 
 All four feed the same parser and state machine. The tier is shown in the badge and stored on
@@ -88,47 +129,49 @@ each record.
 
 ## Browser support
 
-| Browser | Recognition | Notes |
+With the speech service running, listening and speaking work the same in **every modern
+browser** (Chrome, Edge, Firefox, Safari, Brave, Vivaldi): the browser only captures audio and
+plays it back. The page must be served from `localhost` or HTTPS for the microphone; Docker
+serves localhost.
+
+Without the speech service (or while the models download), Gaj falls back to the browser:
+
+| Browser | Fallback recognition | Fallback voice |
 |---|---|---|
-| Chrome / Edge (desktop, Android) | ✅ full (Tier 1) | needs network for cloud recognition |
-| Chrome 139+ with an installed language pack | ✅ on-device (Tier 2) | Chrome's published on-device list includes **hi-IN** and **en-US** but **not kn-IN**; for Kannada, "Offline mode" reports unavailable and Gaj stays on Tier 1 |
-| Firefox 160+ | ✅ on-device | |
-| Safari | ⚠️ partial | |
-| Chromium, Vivaldi | ❌ `network` error | they ship without Google's speech API keys; Gaj drops to Tier 3/4 |
-| any browser | ✅ Tier 3 and 4 | typed and demo input always work |
-
-The page must be served from `localhost` or HTTPS for the microphone; Docker serves localhost.
-
-**Voices.** Prompts are spoken with a cascade: a local voice in the chosen language → any voice
-in it → en-IN → default. A Hindi or Kannada voice speaks the Devanagari / Kannada-script line;
-any other voice speaks the romanised line, because an English voice cannot read ಕನ್ನಡ.
-**Desktop browsers usually have no Kannada voice**, so in Kanglish mode Gaj typically speaks
-romanised Kanglish with an Indian-English voice (the badge says so). Android with Google's
-Kannada voice installed speaks Kannada. If no voice exists at all, Gaj beeps, shows the prompt
-in large type and marks "no voice output". Every prompt is always on screen as text.
+| Chrome, Edge | Web Speech API (Google / Microsoft cloud) | Kannada or Hindi only if the OS has such a voice; otherwise an Indian-English voice reads the romanised line |
+| Firefox 160+ | on-device Web Speech | as above |
+| Chromium, Vivaldi | none (`network` error: no Google keys) | as above |
+| any | typed box and demo always work | text on screen and a beep |
 
 ## Honest limits
 
-- **Hindi and Kannada fraction words are the known accuracy limit.** Cloud recognisers often
-  hear *sawa*, *pauna*, *teen-cha*, *kaalu* or *mukkaalu* as other words, or drop them. Gaj
-  biases recognition towards every field and fraction word (`phrases`, Chrome only), never
-  rounds or guesses, and asks when unsure — but a fraction the recogniser mangles will cost a
-  repeat.
-- **Kannada recognition** uses the cloud (Tier 1). On-device Kannada was not on Chrome's
-  supported list when this was built.
+- **Recognition accuracy is the known limit, especially Kannada and fraction words.** In the
+  self-test (synthetic Piper voice into IndicConformer), numbers and *kaalu* / *mukkaalu* come
+  back right most of the time, but some words are misheard (ರವಿಕೆ as "ಅಡಿಕೆ"). The parser
+  absorbs common recogniser drift deterministically (long/short vowel signs, a dropped final ು,
+  glued words, one-letter slips in field names) and **never** loosens number matching: a
+  misheard number becomes a question or a note, not a value. Real voices have not been
+  benchmarked yet, and the synthetic test voice is itself a weak point. Sarvam is markedly
+  better where a key is available.
+- CPU only: a phrase takes roughly 0.2 to 1 s to transcribe on a laptop; the first request after
+  start loads the model.
+- Browser-speech fallback: Chrome lists hi-IN but not kn-IN for on-device recognition.
 - Kannada vocabulary was assembled from general-language sources and checked against the
   fraction usage documented in Kannada grammars and learning material; shop-floor terms vary
   by region and should be validated with tailors in Karnataka.
 - Confidence: below 0.7 nothing is written and no command (not even *haan*) is obeyed. Some
   engines report confidence `0` meaning "no estimate"; Gaj treats that as 0.8 rather than
   rejecting every phrase.
-- `getUserMedia` is requested with echo cancellation, noise suppression and auto gain, then
-  released immediately; the Web Speech API does its own capture. No audio is kept.
-- Transcript segments under 0.5 s are discarded, and no field is written without a number.
+- The microphone is opened with echo cancellation, noise suppression and auto gain, and is
+  paused while Gaj speaks so it never transcribes itself. Each phrase is sent to the speech
+  service, transcribed, and dropped; no audio is stored.
+- Phrases under 0.5 s are discarded, and no field is written without a number.
 
 ## Privacy
 
-No network transmission of any record. No audio retained after transcription. Per-record
+Records never leave the device (IndexedDB in the browser). Audio goes only to the speech
+service you run yourself, unless you add a Sarvam key; then phrases are sent to Sarvam for
+transcription and speech, and the status line says so. No audio is retained. Per-record
 delete, full JSON export and full wipe are in the naap book screen. The 4-digit PIN on the
 customer list is stored hashed in IndexedDB and is **a prototype privacy gate, not real
 security** — anyone with the device and dev tools can read the data. It is skippable (no PIN
@@ -140,9 +183,9 @@ by default).
 npx vitest run
 ```
 
-**240 tests passing**, including:
+**256 tests passing**, including:
 
-- **114-case parser fixture table** (`src/domain/parser.test.ts`) — Hinglish, Devanagari,
+- **122-case parser fixture table** (`src/domain/parser.test.ts`) — Hinglish, Devanagari,
   English, mixed script, every fraction form at least twice, out-of-range, centimetres,
   unknown terms, conflicts, low confidence, empty input, spelling drift, and **28 Kanglish /
   Kannada-script cases**
@@ -168,7 +211,8 @@ npx vitest run
 
 ```
 src/domain   schemas, numbers (Hindi/Kannada/English), parser, names, dates, types
-src/speech   recognizer (chained restart loop, Tier 2), speaker (voice cascade), demo scripts
+src/speech   capture + VAD, speech-service client, browser recognizer/speaker fallbacks, demo scripts
+speech/      Python speech service: FastAPI, IndicConformer, Whisper (sherpa-onnx), Piper, Sarvam
 src/state    session state machine, prompts, commands, retrieval, orders, Dexie db, seed, controller
 src/ui       Home, Session, Customer list (+PIN), Record detail, tier badge
 ```

@@ -47,10 +47,30 @@ export function normalizeWord(word: string): string {
       .replace(/़/g, '') // nukta
       .replace(/ँ/g, 'ं') // chandrabindu -> anusvara
       .replace(/[‌‍]/g, '')
-      .normalize('NFC');
+      .normalize('NFC')
+      // speech recognisers swap long and short vowels freely: तीस / तिस
+      .replace(/ी/g, 'ि') // ी -> ि
+      .replace(/ू/g, 'ु') // ू -> ु
+      .replace(/ई/g, 'इ') // ई -> इ
+      .replace(/ऊ/g, 'उ') // ऊ -> उ
+      .replace(/([ा-ौ])[ा-ौ]+/g, '$1'); // stacked vowel signs
   }
   if (KANNADA_RE.test(w)) {
-    return w.replace(/[‌‍಼]/g, '').normalize('NFC');
+    return w
+      .replace(/[‌‍಼]/g, '')
+      .normalize('NFC')
+      // long -> short vowels (ಮೂವತ್ತು / ಮುವತ್ತು, ಎದೇ / ಎದೆ)
+      .replace(/ೀ/g, 'ಿ') // ೀ -> ಿ
+      .replace(/ೂ/g, 'ು') // ೂ -> ು
+      .replace(/ೇ/g, 'ೆ') // ೇ -> ೆ
+      .replace(/ೋ/g, 'ೊ') // ೋ -> ೊ
+      .replace(/ಈ/g, 'ಇ') // ಈ -> ಇ
+      .replace(/ಊ/g, 'ಉ') // ಊ -> ಉ
+      .replace(/ಏ/g, 'ಎ') // ಏ -> ಎ
+      .replace(/ಓ/g, 'ಒ') // ಓ -> ಒ
+      .replace(/([ಾ-ೌ])[ಾ-ೌ]+/g, '$1') // ಎದೆೇ -> ಎದೆ
+      // a final -u / -o is often dropped or swapped: ಮೂವತ್ತಾರ, ಹೌದೋ
+      .replace(/(.{2,})[ುೊ]$/u, '$1');
   }
   w = w.normalize('NFD').replace(/[̀-ͯ]/g, ''); // strip Latin diacritics
   if (/^\d+(\.\d+)?$/.test(w)) return w;
@@ -360,8 +380,6 @@ const KN_VOWEL_SIGN: Record<string, string> = {
   'ಓ': 'ೋ',
   'ಔ': 'ೌ',
 };
-const KN_U = 'ು'; // ು
-const KN_UU = 'ೂ'; // ೂ
 
 function knCompounds(): { latin: Array<[number, string[]]>; script: Array<[number, string[]]> } {
   const latin: Array<[number, string[]]> = [];
@@ -658,9 +676,9 @@ function gluedVare(norm: string): number | undefined {
     return wholeWord(stem) ?? wholeWord(`${stem}u`);
   }
   if (norm.length > 3 && norm.endsWith('ವರೆ')) {
-    let stem = norm.slice(0, -3);
-    if (stem.endsWith(KN_UU)) stem = stem.slice(0, -1) + KN_U; // ಎರಡೂ -> ಎರಡು
-    return wholeWord(stem);
+    // ಎರಡೂವರೆ is normalised to ಎರಡುವರೆ; the stem goes through the same folding
+    const stem = norm.slice(0, -3);
+    return wholeWord(normalizeWord(stem)) ?? wholeWord(normalizeWord(stem.replace(/[ುೂ]$/, '')));
   }
   return undefined;
 }

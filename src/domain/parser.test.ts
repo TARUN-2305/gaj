@@ -866,6 +866,63 @@ export const CASES: Case[] = [
     garment: 'blouse',
     expected: { issues: [{ kind: 'unheard', field: 'chest' }] },
   },
+
+  // ---- real recogniser output (IndicConformer on the self-test clips) --------
+  {
+    name: 'asr: doubled vowel sign and dropped final ು (ಎದೆೇ ಮೂವತ್ತಾರ)',
+    transcript: 'ಎದೆೇ ಮೂವತ್ತಾರ',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36 } },
+  },
+  {
+    name: 'asr: long vowel for short and a final ೋ (ಎದೇ ಮೂವತ್ತಾರೋ ಮುಕ್ಕಾಲು)',
+    transcript: 'ಎದೇ ಮೂವತ್ತಾರೋ ಮುಕ್ಕಾಲು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36.75 } },
+  },
+  {
+    name: 'asr: one-letter slip in a field name (ಸುಂಟ for ಸೊಂಟ)',
+    transcript: 'ಸುಂಟ ಮೂವತ್ತು ಕಾಲು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { waist: 30.25 } },
+  },
+  {
+    name: 'asr: garment glued to the name (ಅಕ್ಕರವಿಕೆ)',
+    transcript: 'ಲಕ್ಷ್ಮೀ ಅಕ್ಕರವಿಕೆ',
+    confidence: 0.9,
+    expected: { garment: 'blouse', customerName: 'ಲಕ್ಷ್ಮೀ ಅಕ್ಕ' },
+  },
+  {
+    name: 'asr: number glued to the field (ಎದೆಮೂವತ್ತಾರು)',
+    transcript: 'ಎದೆಮೂವತ್ತಾರು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36 } },
+  },
+  {
+    name: 'asr: Hindi one-letter slip (दंबाई for लंबाई)',
+    transcript: 'दंबाई पंद्रह',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { length: 15 } },
+  },
+  {
+    name: 'asr: Hindi long/short vowel swap (छाती छत्तिस)',
+    transcript: 'छाती छत्तिस',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36 } },
+  },
+  {
+    name: 'asr: a slipped word is never read as a number',
+    transcript: 'ಎದೆ ಮೂವತ್ತರಾ',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { notes: ['ಎದೆ ಮೂವತ್ತರಾ'] },
+  },
 ];
 
 function sortIssues(issues: Issue[]): Issue[] {

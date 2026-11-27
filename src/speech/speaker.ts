@@ -143,8 +143,18 @@ export async function speak(prompt: Prompt, lang: Lang): Promise<void> {
     fallback: !native,
   });
   const text = native ? prompt.speech : prompt.text;
-  speechSynthesis.cancel();
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    // Chrome on Windows silently drops a speak() issued right after cancel()
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  speechSynthesis.resume(); // Chrome can be left paused after a tab switch
   for (const c of chunks(text)) await speakOne(c, voice);
+}
+
+/** The speech service is speaking: show its engine instead of a browser voice. */
+export function reportServerVoice(label: string): void {
+  setStatus({ ttsUnavailable: false, fallback: false, voiceName: label, voiceLang: label });
 }
 
 export function cancelSpeech(): void {

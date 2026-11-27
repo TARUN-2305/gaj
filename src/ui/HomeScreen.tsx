@@ -57,7 +57,7 @@ export default function HomeScreen({
       </button>
 
       <div className="mt-4">
-        <TierBadge mic={gaj.mic} speaker={gaj.speaker} />
+        <TierBadge mic={gaj.mic} speaker={gaj.speaker} health={gaj.health} lang={gaj.lang} />
       </div>
 
       <Section title={tr(lang, 'Bhasha', 'ಭಾಷೆ', 'Language')}>

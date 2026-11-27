@@ -1,6 +1,23 @@
 services:
+  # The app: http://localhost:8080
   gaj:
     build: .
     ports:
       - "8080:8080"
     restart: unless-stopped
+
+  # Speech service: open-source Whisper (listening) + Piper (speaking) on CPU,
+  # optional Sarvam AI when SARVAM_API_KEY is set. Internal only; the app
+  # reaches it at /api. Models (~750 MB, public) download on first start into
+  # the gaj-models volume; the app works with browser speech meanwhile.
+  speech:
+    build: ./speech
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GAJ_SPEECH_ENGINE: ${GAJ_SPEECH_ENGINE:-auto}
+    volumes:
+      - gaj-models:/models
+    restart: unless-stopped
+
+volumes:
+  gaj-models:

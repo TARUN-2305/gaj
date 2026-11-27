@@ -1,12 +1,20 @@
 /**
- * The app controller: owns the session state and wires every input tier
- * (mic, on-device mic, typed box, demo buttons) into the one state machine,
- * then executes its effects (speak, persist, save).
+ * The app controller: owns the session state and wires every input tier into
+ * the one state machine, then executes its effects (speak, persist, save).
+ *
+ * Listening, best first:
+ *   speech service (Sarvam if a key is set, else open-source Whisper on this
+ *   server) → browser Web Speech → typed box. Demo lines go straight in.
+ * Speaking, best first:
+ *   speech service (Sarvam Bulbul, else open-source Piper) → browser voice →
+ *   text on screen + beep.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MeasurementRecord, Order, Tier } from '../domain/types';
+import { MicCapture } from '../speech/capture';
 import { enableOnDevice, Recognizer, requestMic, speechApi, type RecFailure } from '../speech/recognizer';
-import { cancelSpeech, onSpeakerStatus, speak, type SpeakerStatus } from '../speech/speaker';
+import { fetchHealth, playAudio, serverAsr, serverTts, stopAudio, type Health } from '../speech/serverSpeech';
+import { cancelSpeech, onSpeakerStatus, reportServerVoice, speak, type SpeakerStatus } from '../speech/speaker';
 import * as store from './db';
 import { prompts, type Lang, type Prompt } from './prompts';
 import { begin, handle, initialState, stop, type Effect, type SessionState, type Utterance } from './session';
@@ -28,14 +36,52 @@ const newId = () =>
     ? crypto.randomUUID()
     : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
+export type InputEngine = 'server' | 'browser' | 'typed';
+
 export interface MicInfo {
   /** what the next utterance will come from */
   tier: Tier;
+  engine: InputEngine;
+  /** e.g. "Whisper tiny · Kannada (open source, this server)" */
+  label: string;
   listening: boolean;
+  /** live input level 0..~0.3 while the server path listens */
+  level: number;
   failure?: RecFailure;
   onDevice: boolean;
   onDeviceMessage?: string;
   apiPresent: boolean;
+}
+
+const LANG_NAME: Record<Lang, string> = { 'kn-IN': 'Kannada', 'hi-IN': 'Hindi', 'en-IN': 'English' };
+
+function asrLabel(h: Health | null, lang: Lang): string | null {
+  const s = h?.asr?.[lang];
+  if (!s || s.engine === 'none') return null;
+  return s.engine === 'sarvam' ? 'Sarvam saaras · cloud' : `${s.local.name ?? 'Whisper'} · open source, this server`;
+}
+
+function ttsLabel(h: Health | null, lang: Lang, engine?: string): string {
+  if (engine === 'sarvam' || h?.tts?.[lang]?.engine === 'sarvam') return 'Sarvam Bulbul · cloud';
+  return `${h?.tts?.[lang]?.local.name ?? 'Piper'} · open source`;
+}
+
+/** "Kannada speech model 42%" while the server is still fetching it. */
+export function downloadNote(h: Health | null, lang: Lang): string | null {
+  if (!h) return null;
+  const parts: string[] = [];
+  for (const kind of ['asr', 'tts'] as const) {
+    const s = h[kind]?.[lang];
+    if (s && s.engine === 'none' && s.local.state !== 'ready') {
+      const what = kind === 'asr' ? 'listening model' : 'voice';
+      parts.push(
+        s.local.state === 'error'
+          ? `${LANG_NAME[lang]} ${what} failed to download`
+          : `${LANG_NAME[lang]} ${what} downloading ${Math.round(s.local.progress * 100)}%`,
+      );
+    }
+  }
+  return parts.length ? parts.join(' · ') : null;
 }
 
 export function useGaj() {
@@ -51,14 +97,21 @@ export function useGaj() {
   const [speaking, setSpeaking] = useState(false);
   const [typedOpen, setTypedOpen] = useState(false);
   const [speaker, setSpeaker] = useState<SpeakerStatus>({ ttsUnavailable: false, fallback: false });
+  const [health, setHealth] = useState<Health | null>(null);
+  const healthRef = useRef<Health | null>(null);
   const [mic, setMic] = useState<MicInfo>({
     tier: speechApi() ? 1 : 3,
+    engine: speechApi() ? 'browser' : 'typed',
+    label: speechApi() ? 'Browser speech' : 'Typed input',
     listening: false,
+    level: 0,
     onDevice: false,
     apiPresent: !!speechApi(),
   });
   const recRef = useRef<Recognizer>(new Recognizer());
+  const capRef = useRef<MicCapture>(new MicCapture());
   const chain = useRef<Promise<void>>(Promise.resolve());
+  const asrChain = useRef<Promise<void>>(Promise.resolve());
 
   const commit = useCallback((s: SessionState) => {
     sessionRef.current = s;
@@ -72,16 +125,30 @@ export function useGaj() {
     setOrders(o);
   }, []);
 
+  const refreshHealth = useCallback(async () => {
+    const h = await fetchHealth();
+    healthRef.current = h;
+    setHealth(h);
+    return h;
+  }, []);
+
   useEffect(() => {
     void store.ensureSeeded().then(reload);
     const off = onSpeakerStatus(setSpeaker);
-    if (!speechApi()) setTypedOpen(true);
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      const h = await refreshHealth();
+      const busy = h && (['asr', 'tts'] as const).some((k) => Object.values(h[k]).some((s) => s.local.state === 'downloading' || s.local.state === 'pending'));
+      timer = setTimeout(poll, busy ? 3000 : 15000);
+    };
+    void poll();
     return () => {
       off();
+      clearTimeout(timer);
     };
-  }, [reload]);
+  }, [reload, refreshHealth]);
 
-  // a backgrounded tab kills recognition; pick it up again on return
+  // a backgrounded tab kills browser recognition; pick it up again on return
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState === 'visible' && recRef.current.running) recRef.current.restart();
@@ -92,14 +159,38 @@ export function useGaj() {
 
   const say = useCallback(async (p: Prompt) => {
     const rec = recRef.current;
+    const cap = capRef.current;
+    const lang = sessionRef.current.lang;
     rec.suspend();
+    cap.pause();
     setSpeaking(true);
     try {
-      await speak(p, sessionRef.current.lang);
+      const h = healthRef.current;
+      let spoken = false;
+      if (h?.tts?.[lang] && h.tts[lang].engine !== 'none') {
+        try {
+          const { audio, engine } = await serverTts(p, lang);
+          reportServerVoice(ttsLabel(h, lang, engine));
+          await playAudio(audio);
+          spoken = true;
+        } catch {
+          /* fall back to the browser voice */
+        }
+      }
+      if (!spoken) await speak(p, lang);
     } finally {
       setSpeaking(false);
+      // a short tail so the end of our own voice isn't heard as speech
+      setTimeout(() => cap.resume(), 250);
       rec.resume();
     }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    recRef.current.stop();
+    capRef.current.stop();
+    setMic((m) => ({ ...m, listening: false, level: 0 }));
+    setInterim('');
   }, []);
 
   const runEffects = useCallback(
@@ -125,14 +216,13 @@ export function useGaj() {
             dirty = true;
             break;
           case 'stopListening':
-            recRef.current.stop();
-            setMic((m) => ({ ...m, listening: false }));
+            stopListening();
             break;
         }
       }
       if (dirty) await reload();
     },
-    [reload, say],
+    [reload, say, stopListening],
   );
 
   const enqueue = useCallback((job: () => Promise<void>) => {
@@ -163,14 +253,14 @@ export function useGaj() {
 
   const onFailure = useCallback((kind: RecFailure, detail?: string) => {
     if (kind === 'language-not-supported' && detail === 'on-device') {
-      setMic((m) => ({ ...m, onDevice: false, tier: 1, onDeviceMessage: 'On-device not supported for this language — using cloud speech.' }));
+      setMic((m) => ({ ...m, onDevice: false, tier: 1, onDeviceMessage: 'On-device speech is not supported for this language. Using cloud speech.' }));
       return;
     }
     setTypedOpen(true); // Tier 3
-    setMic((m) => ({ ...m, listening: false, failure: kind, tier: 3 }));
+    setMic((m) => ({ ...m, listening: false, failure: kind, tier: 3, engine: 'typed', label: 'Typed input' }));
   }, []);
 
-  const startMic = useCallback(async () => {
+  const startBrowserRecognition = useCallback(async () => {
     if (!speechApi()) {
       onFailure('no-api');
       return;
@@ -194,13 +284,70 @@ export function useGaj() {
       onFailure,
       onListening: (listening) => setMic((m) => ({ ...m, listening })),
     });
-    setMic((m) => ({ ...m, failure: undefined, tier: rec.processLocally ? 2 : 1 }));
+    setMic((m) => ({
+      ...m,
+      failure: undefined,
+      engine: 'browser',
+      label: rec.processLocally ? 'Browser speech · on-device' : 'Browser speech · cloud',
+      tier: rec.processLocally ? 2 : 1,
+    }));
   }, [onFailure, submit]);
+
+  /** Server path: our own mic capture → speech service. Falls back on any failure. */
+  const startServerCapture = useCallback(async (): Promise<boolean> => {
+    const cap = capRef.current;
+    const res = await cap.start({
+      onSpeechStart: () => setInterim('…'),
+      onLevel: (level) => setMic((m) => (Math.abs(m.level - level) > 0.004 ? { ...m, level } : m)),
+      onUtterance: (wav) => {
+        asrChain.current = asrChain.current.then(async () => {
+          const lang = sessionRef.current.lang;
+          try {
+            const r = await serverAsr(wav, lang);
+            setInterim('');
+            if (r.transcript) {
+              void submit({ transcript: r.transcript, confidence: r.confidence, tier: r.engine === 'sarvam' ? 1 : 2 });
+            }
+          } catch {
+            // service gone or model not ready: switch to browser speech mid-session
+            setInterim('');
+            cap.stop();
+            await startBrowserRecognition();
+          }
+        });
+      },
+    });
+    if (res !== 'ok') {
+      onFailure(res === 'denied' ? 'not-allowed' : 'audio-capture');
+      return true; // handled (typed box is open)
+    }
+    const h = healthRef.current;
+    const lang = sessionRef.current.lang;
+    setMic((m) => ({
+      ...m,
+      failure: undefined,
+      listening: true,
+      engine: 'server',
+      label: asrLabel(h, lang) ?? 'Speech service',
+      tier: h?.asr?.[lang]?.engine === 'sarvam' ? 1 : 2,
+    }));
+    return true;
+  }, [onFailure, startBrowserRecognition, submit]);
+
+  const startMic = useCallback(async () => {
+    const h = await refreshHealth();
+    const lang = sessionRef.current.lang;
+    if (h?.asr?.[lang] && h.asr[lang].engine !== 'none') {
+      if (await startServerCapture()) return;
+    }
+    await startBrowserRecognition();
+  }, [refreshHealth, startBrowserRecognition, startServerCapture]);
 
   /** The one tap. */
   const startSession = useCallback(
     (withMic = true) =>
       enqueue(async () => {
+        await refreshHealth();
         const partial = await store.getDraft();
         const step = begin(sessionRef.current, partial);
         phaseBeforeParsing.current = step.state.phase;
@@ -208,17 +355,17 @@ export function useGaj() {
         await runEffects(step.effects);
         if (withMic) await startMic();
       }),
-    [commit, enqueue, runEffects, startMic],
+    [commit, enqueue, refreshHealth, runEffects, startMic],
   );
 
   const stopSession = useCallback(() => {
     cancelSpeech();
-    recRef.current.stop();
+    stopAudio();
+    stopListening();
     const s = stop(sessionRef.current).state;
     phaseBeforeParsing.current = s.phase;
     commit(s);
-    setInterim('');
-  }, [commit]);
+  }, [commit, stopListening]);
 
   /** Tier 4: a canned line through the identical pipeline. */
   const playDemo = useCallback(
@@ -248,11 +395,12 @@ export function useGaj() {
       }
       commit({ ...sessionRef.current, lang: l });
       recRef.current.restart({ lang: l });
+      setMic((m) => (m.engine === 'server' ? { ...m, label: asrLabel(healthRef.current, l) ?? m.label } : m));
     },
     [commit],
   );
 
-  /** Tier 2 toggle. */
+  /** Browser-recognition on-device toggle (Chrome 139+). */
   const toggleOnDevice = useCallback(async () => {
     const rec = recRef.current;
     if (rec.processLocally) {
@@ -266,12 +414,12 @@ export function useGaj() {
     if (r.ok) {
       rec.processLocally = true;
       rec.restart();
-      setMic((m) => ({ ...m, onDevice: true, tier: 2, onDeviceMessage: `On-device speech ready (${r.status}).` }));
+      setMic((m) => ({ ...m, onDevice: true, tier: 2, onDeviceMessage: `On-device browser speech ready (${r.status}).` }));
     } else {
       setMic((m) => ({
         ...m,
         onDevice: false,
-        onDeviceMessage: `On-device speech not available for ${sessionRef.current.lang} here (${r.status}). Using cloud speech.`,
+        onDeviceMessage: `On-device browser speech not available for ${sessionRef.current.lang} (${r.status}).`,
       }));
     }
   }, []);
@@ -305,6 +453,7 @@ export function useGaj() {
     speaking,
     speaker,
     mic,
+    health,
     typedOpen,
     setTypedOpen,
     startSession,

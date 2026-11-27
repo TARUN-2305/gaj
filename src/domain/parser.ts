@@ -8,6 +8,7 @@ import {
   type QuantityMatch,
   type Token,
 } from './numbers';
+import { levenshtein } from './names';
 import { GARMENTS, GENERIC_SCHEMA } from './schemas';
 import type { FieldSpec, GarmentSchema, Issue, ParseResult } from './types';
 
@@ -77,6 +78,79 @@ function matchAt(
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Tolerance for real speech-recogniser output in Indic scripts. Deterministic:
+// only field and garment words are ever matched loosely, never numbers.
+// ---------------------------------------------------------------------------
+
+const INDIC_RE = /[ऀ-ॿಀ-೿]/;
+const ALL_ALIASES = [
+  ...GARMENTS.flatMap((g) => g.aliases),
+  ...GARMENTS.flatMap((g) => g.fields.flatMap((f) => f.aliases)),
+];
+const ALIAS_NORMS = new Set(ALL_ALIASES.map(normalizeWord));
+/** single-word Indic aliases, longest first, for splitting glued words */
+const GLUE_WORDS = [...new Set(ALL_ALIASES.filter((a) => INDIC_RE.test(a) && !/\s/.test(a) && [...a].length >= 3))].sort(
+  (a, b) => b.length - a.length,
+);
+
+const isKnownWord = (t: Token) => ALIAS_NORMS.has(t.norm) || FILLER.has(t.norm) || readQuantity([t], 0) !== null;
+
+/**
+ * Recognisers sometimes glue words: "ಅಕ್ಕರವಿಕೆ" (akka + ravike),
+ * "ಎದೆಮೂವತ್ತಾರು" (ede + 36). Split a known garment/field word off the end, or
+ * off the front when what remains is a number.
+ */
+export function splitGlued(tokens: Token[]): Token[] {
+  const out: Token[] = [];
+  for (const t of tokens) {
+    if (t.sep || !INDIC_RE.test(t.orig) || isKnownWord(t)) {
+      out.push(t);
+      continue;
+    }
+    let split: Token[] | null = null;
+    for (const a of GLUE_WORDS) {
+      if (t.orig.length - a.length < 2) continue;
+      if (t.orig.endsWith(a)) {
+        split = tokenize(`${t.orig.slice(0, -a.length)} ${a}`);
+        break;
+      }
+      if (t.orig.startsWith(a)) {
+        const rest = tokenize(t.orig.slice(a.length)).filter((x) => !x.sep);
+        const q = rest.length ? readQuantity(rest, 0) : null;
+        if (q && q.consumed === rest.length) {
+          split = tokenize(`${a} ${t.orig.slice(a.length)}`);
+          break;
+        }
+      }
+    }
+    out.push(...(split ?? [t]));
+  }
+  return out;
+}
+
+/**
+ * One-letter slips in Indic-script field names (ಸುಂಟ for ಸೊಂಟ, दंबाई for
+ * लंबाई). Words of 4+ letters only, never numbers, and only when exactly one
+ * field is that close.
+ */
+function fuzzyAt(tokens: Token[], i: number, index: AliasEntry[]): { key: string; len: number } | null {
+  const t = tokens[i];
+  if (!t || t.sep || !INDIC_RE.test(t.orig) || isKnownWord(t)) return null;
+  const len = [...t.norm].length;
+  if (len < 4) return null;
+  let hit: string | null = null;
+  for (const e of index) {
+    const a = e.norms.length === 1 ? e.norms[0]! : null;
+    if (!a || !INDIC_RE.test(a) || [...a].length < 4 || Math.abs([...a].length - len) > 1) continue;
+    if (levenshtein(t.norm, a) === 1) {
+      if (hit && hit !== e.key) return null; // two fields equally close: don't guess
+      hit = e.key;
+    }
+  }
+  return hit ? { key: hit, len: 1 } : null;
+}
+
 const isFiller = (t: Token) => FILLER.has(t.norm) || INCH_WORDS.has(t.norm) || CM_WORDS.has(t.norm);
 const isDigitToken = (t: Token) => /^\d/.test(t.norm);
 const titleCase = (w: string) =>
@@ -107,14 +181,14 @@ export function parseUtterance(
     return result;
   }
 
-  const tokens = tokenize(text);
+  const tokens = splitGlued(tokenize(text));
   const n = tokens.length;
   const skip = new Set<number>();
 
   // --- garment and customer name ("Sunita didi, blouse") -------------------
   let garmentAt = -1;
   for (let i = 0; i < n; i++) {
-    const g = matchAt(tokens, i, GARMENT_INDEX);
+    const g = matchAt(tokens, i, GARMENT_INDEX) ?? fuzzyAt(tokens, i, GARMENT_INDEX);
     if (g) {
       result.garment = g.key;
       garmentAt = i;
@@ -208,14 +282,14 @@ export function parseUtterance(
       continue;
     }
 
-    const g = matchAt(tokens, i, GARMENT_INDEX);
+    const g = matchAt(tokens, i, GARMENT_INDEX) ?? fuzzyAt(tokens, i, GARMENT_INDEX);
     if (g) {
       flushNote();
       i += g.len;
       continue;
     }
 
-    const f = matchAt(tokens, i, fIndex);
+    const f = matchAt(tokens, i, fIndex) ?? fuzzyAt(tokens, i, fIndex);
     if (f) {
       flushNote();
       let j = i + f.len;

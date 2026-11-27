@@ -56,7 +56,7 @@ export default function SessionScreen({ gaj, demoId, onDone }: { gaj: Gaj; demoI
         </Button>
       </div>
       <div className="mt-2">
-        <TierBadge mic={gaj.mic} speaker={gaj.speaker} />
+        <TierBadge mic={gaj.mic} speaker={gaj.speaker} health={gaj.health} lang={gaj.lang} />
       </div>
 
       {/* What Gaj said. Always mirrored on screen; larger when there is no voice. */}

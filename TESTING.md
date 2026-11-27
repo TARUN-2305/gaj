@@ -5,18 +5,25 @@ screen shows. Tick it or note what the **Heard** panel actually showed.
 
 ## Setup
 
-1. `docker compose up --build` in this folder.
-2. Open **http://localhost:8080** in **desktop Chrome or Edge**. Not Chromium, Vivaldi or the Claude
-   browser pane; those can't use the mic or the speech service.
+1. `docker compose up --build` in this folder. First start downloads ~560 MB of speech models.
+2. Open **http://localhost:8080** in any modern browser (Chrome, Edge, Firefox, Safari). Not the
+   Claude browser pane: it blocks the microphone.
 3. Use a fresh profile or clear the site's data, so the seed customers load and the language is
    Kanglish.
-4. Home screen should show **Alate shuru**, Kanglish selected, and **Tier 1 · Cloud speech**.
+4. Wait until the home screen stops showing "…downloading…%". After tapping start, the status
+   line should read **Tier 2 · IndicConformer · Kannada (AI4Bharat) · open source, this server ·
+   listening** and **Voice: Piper · Kannada SYSPIN male**. With a Sarvam key in `.env` it says
+   Sarvam instead.
+5. Check the speech service on its own: `docker compose exec speech python selftest.py` (Gaj's
+   voice speaks phrases and the recogniser transcribes them).
 
-How to speak: one phrase at a time, at normal pace. Wait until Gaj stops talking before you speak
-(it doesn't listen while it talks). Today's date matters only for the order dates in Test 2.
+How to speak: one phrase at a time, at normal pace, then pause. Gaj sends each phrase after
+about ¾ second of quiet, and doesn't listen while it is talking. Today's date matters only for
+the order dates in Test 2.
 
-The Kannada recogniser usually writes Kannada script and digits (ಎದೆ 36). That is fine: the
-parser reads both, and the screen shows what was heard.
+The Kannada recogniser writes Kannada script (ಎದೆ ಮೂವತ್ತಾರು). That is fine: the parser reads
+it, and the screen shows exactly what was heard. If a phrase comes back garbled, Gaj asks again
+rather than guessing.
 
 ---
 
