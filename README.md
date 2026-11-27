@@ -5,8 +5,9 @@ hands — tape on the customer, cloth on the shoulder — and the numbers are al
 being said out loud. Gaj listens to them.
 
 **After one tap, the tailor never touches the phone again.** Capture, clarification,
-read-back, correction, save, retrieval and orders are all spoken, in **Hinglish**,
-**Kanglish** (Kannada + English) or **English**.
+read-back, correction, save, retrieval and orders are all spoken, in **Kanglish**
+(Kannada + English, the default), **Hinglish** or **English**. The choice is remembered
+on the device.
 
 ## Run it
 

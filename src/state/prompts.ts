@@ -5,8 +5,8 @@ import type { FieldSpec, GarmentSchema } from '../domain/types';
 export type Lang = 'hi-IN' | 'kn-IN' | 'en-IN';
 
 export const LANGS: Array<{ code: Lang; label: string }> = [
-  { code: 'hi-IN', label: 'हिन्दी · Hinglish' },
   { code: 'kn-IN', label: 'ಕನ್ನಡ · Kanglish' },
+  { code: 'hi-IN', label: 'हिन्दी · Hinglish' },
   { code: 'en-IN', label: 'English (India)' },
 ];
 

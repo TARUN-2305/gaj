@@ -20,7 +20,7 @@ function loadLang(): Lang {
   } catch {
     /* private mode */
   }
-  return 'hi-IN';
+  return 'kn-IN'; // Kanglish first: the shops this is built for are in Karnataka
 }
 
 const newId = () =>
