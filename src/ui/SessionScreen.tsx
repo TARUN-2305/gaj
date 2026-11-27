@@ -19,7 +19,8 @@ const PHASE_LABEL: Record<string, [string, string, string]> = {
 export default function SessionScreen({ gaj, demoId, onDone }: { gaj: Gaj; demoId: string | null; onDone: () => void }) {
   const { session: s, lang } = gaj;
   const d = s.draft;
-  const shown = s.lastRecord && (s.phase === 'SAVED' || s.phase === 'RETRIEVING') ? s.lastRecord : null;
+  const shown =
+    s.lastRecord && (s.phase === 'SAVED' || s.phase === 'RETRIEVING' || s.orderDraft) ? s.lastRecord : null;
   const garment = d?.garment ?? shown?.garment;
   const schema = getSchema(garment) ?? GENERIC_SCHEMA;
   const values = d?.values ?? shown?.values ?? {};

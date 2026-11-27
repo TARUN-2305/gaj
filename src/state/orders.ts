@@ -28,6 +28,7 @@ export const pendingOrderHandler: Handler = (run, toks) => {
     const order: Order = { id: run.ctx.newId(), createdAt: run.ctx.now, ...od };
     run.fx.push({ type: 'saveOrder', order });
     run.st.orderDraft = null;
+    run.st.phase = 'SAVED';
     run.say(prompts.orderSaved(run.lang));
     return true;
   }
