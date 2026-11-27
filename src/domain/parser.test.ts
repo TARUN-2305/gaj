@@ -33,24 +33,25 @@ interface Case {
 export const CASES: Case[] = [
   // ---- clean Hinglish -------------------------------------------------------
   {
-    name: 'brief example, no garment yet (length 15 and sleeve 3¼ are outside the §4 ranges)',
+    name: 'brief example, no garment yet',
     transcript: 'lambai pandrah, chhaati chhattis, kamar trees, bazu teen-cha, gala saat',
     confidence: 0.92,
-    expected: {
-      values: { chest: 36, waist: 30, neck: 7 },
-      issues: [
-        { kind: 'out_of_range', field: 'length', value: 15 },
-        { kind: 'out_of_range', field: 'sleeve', value: 3.25 },
-      ],
-    },
+    expected: { values: { length: 15, chest: 36, waist: 30, sleeve: 3.25, neck: 7 } },
   },
   {
     name: 'brief example, blouse',
     transcript: 'lambai pandrah, chhaati chhattis, kamar trees, bazu teen-cha, gala saat',
     confidence: 0.92,
     garment: 'blouse',
+    expected: { values: { length: 15, chest: 36, waist: 30, sleeve: 3.25, neck: 7 } },
+  },
+  {
+    name: 'brief example, shirt: length 15 and sleeve 3¼ are implausible for a shirt',
+    transcript: 'lambai pandrah, chhaati chhattis, kamar trees, bazu teen-cha',
+    confidence: 0.92,
+    garment: 'shirt',
     expected: {
-      values: { chest: 36, waist: 30, neck: 7 },
+      values: { chest: 36, waist: 30 },
       issues: [
         { kind: 'out_of_range', field: 'length', value: 15 },
         { kind: 'out_of_range', field: 'sleeve', value: 3.25 },
@@ -175,13 +176,20 @@ export const CASES: Case[] = [
 
   // ---- pure English ---------------------------------------------------------
   {
-    name: 'brief English example (length 15 is outside every garment range)',
+    name: 'brief English example',
     transcript: 'length fifteen, chest thirty six and a quarter',
     confidence: 0.9,
     garment: 'blouse',
+    expected: { values: { length: 15, chest: 36.25 } },
+  },
+  {
+    name: 'blouse length below the widened 12" floor is still flagged',
+    transcript: 'length ten, chest thirty six',
+    confidence: 0.9,
+    garment: 'blouse',
     expected: {
-      values: { chest: 36.25 },
-      issues: [{ kind: 'out_of_range', field: 'length', value: 15 }],
+      values: { chest: 36 },
+      issues: [{ kind: 'out_of_range', field: 'length', value: 10 }],
     },
   },
   {

@@ -16,5 +16,5 @@ Then open http://localhost:8080. There are **no environment variables** — no `
 npx vitest run
 ```
 
-127 tests passing: an 84-case parser fixture table (`src/domain/parser.test.ts`) plus
+129 tests passing: an 86-case parser fixture table (`src/domain/parser.test.ts`) plus
 42 number-parsing checks.

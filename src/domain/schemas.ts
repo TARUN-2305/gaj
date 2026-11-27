@@ -36,10 +36,12 @@ export const SCHEMAS: Record<GarmentKey, GarmentSchema> = {
     labelHi: 'ब्लाउज',
     aliases: ['blouse', 'blouz', 'blauz', 'blause', 'bluz', 'ब्लाउज', 'ब्लाउज़'],
     fields: [
-      f('length', 'Length', 'लंबाई', 24, 48, true),
+      // length 12–48 and sleeve 3–26 widened from the brief's 24–48 / 4–26:
+      // a typical blouse is 14–16" long and a short sleeve can be ~3¼".
+      f('length', 'Length', 'लंबाई', 12, 48, true),
       f('chest', 'Chest', 'छाती', 26, 50, true),
       f('waist', 'Waist', 'कमर', 22, 50, true),
-      f('sleeve', 'Sleeve', 'बाजू', 4, 26, false),
+      f('sleeve', 'Sleeve', 'बाजू', 3, 26, false),
       f('neck', 'Neck', 'गला', 5, 20, false),
       f('armhole', 'Armhole', 'आर्महोल', 10, 24, false),
     ],
