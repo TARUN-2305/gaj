@@ -668,6 +668,204 @@ export const CASES: Case[] = [
     garment: 'blouse',
     expected: { values: { waist: 30 } },
   },
+
+  // ---- Kannada and Kanglish -------------------------------------------------
+  {
+    name: 'kn: customer and garment opener (ravike = blouse)',
+    transcript: 'Sunita akka, ravike',
+    confidence: 0.93,
+    expected: { garment: 'blouse', customerName: 'Sunita Akka' },
+  },
+  {
+    name: 'kn: full blouse set, romanised Kannada',
+    transcript: 'uddha hadinaidu, ede moovattaaru, sonta moovattu, tolu hanneradu, kuttige elu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { length: 15, chest: 36, waist: 30, sleeve: 12, neck: 7 } },
+  },
+  {
+    name: 'kn: Kannada script',
+    transcript: 'ಉದ್ದ ಹದಿನೈದು, ಎದೆ ಮೂವತ್ತಾರು, ಸೊಂಟ ಮೂವತ್ತು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { length: 15, chest: 36, waist: 30 } },
+  },
+  {
+    name: 'kn: Kannada script opener with Kannada digits',
+    transcript: 'ಸುನೀತಾ ಅಕ್ಕ ರವಿಕೆ ಎದೆ ೩೬, ಸೊಂಟ ೩೦',
+    confidence: 0.9,
+    expected: { garment: 'blouse', customerName: 'ಸುನೀತಾ ಅಕ್ಕ', values: { chest: 36, waist: 30 } },
+  },
+  {
+    name: 'kn: English field words as kn-IN ASR writes them (ಚೆಸ್ಟ್, ವೇಸ್ಟ್)',
+    transcript: 'ಚೆಸ್ಟ್ 36, ವೇಸ್ಟ್ 30',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36, waist: 30 } },
+  },
+  {
+    name: 'kn: Kanglish mix of English fields and Kannada numbers',
+    transcript: 'chest moovattaaru, waist 30 kaalu, length hadinaidu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36, waist: 30.25, length: 15 } },
+  },
+  {
+    name: 'kn: kaalu #1 (+¼)',
+    transcript: 'ede moovattaaru kaalu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36.25 } },
+  },
+  {
+    name: 'kn: kaalu #2, Kannada script',
+    transcript: 'ಸೊಂಟ ಮೂವತ್ತು ಕಾಲು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { waist: 30.25 } },
+  },
+  {
+    name: 'kn: mukkaalu #1 (+¾)',
+    transcript: 'ede moovattaaru mukkaalu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36.75 } },
+  },
+  {
+    name: 'kn: mukkaalu #2, Kannada script',
+    transcript: 'ಸೊಂಟ ಇಪ್ಪತ್ತೆಂಟು ಮುಕ್ಕಾಲು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { waist: 28.75 } },
+  },
+  {
+    name: 'kn: -oovare glued (+½)',
+    transcript: 'ede moovattaaroovare',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36.5 } },
+  },
+  {
+    name: 'kn: -ೂವರೆ glued, Kannada script',
+    transcript: 'ಎದೆ ಮೂವತ್ತಾರೂವರೆ',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36.5 } },
+  },
+  {
+    name: 'kn: digits then vare',
+    transcript: 'ede 34 vare',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 34.5 } },
+  },
+  {
+    name: 'kn: mattu ardha (and a half)',
+    transcript: 'sonta moovattu mattu ardha',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { waist: 30.5 } },
+  },
+  {
+    name: 'kn: ardha after digits',
+    transcript: 'ಎದೆ 36 ಅರ್ಧ',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36.5 } },
+  },
+  {
+    name: 'kn: tens and unit spoken apart',
+    transcript: 'ede moovattu aaru, ಸೊಂಟ ಮೂವತ್ತು ಎರಡು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36, waist: 32 } },
+  },
+  {
+    name: 'kn: contracted compound ಇಪ್ಪತ್ನಾಲ್ಕು',
+    transcript: 'ಸೊಂಟ ಇಪ್ಪತ್ನಾಲ್ಕು',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { waist: 24 } },
+  },
+  {
+    name: 'kn: shirt opener with anna, angi = shirt',
+    transcript: 'Ramesh anna, angi, uddha ippattombattu, ede nalavattu, bhuja hadinelu',
+    confidence: 0.9,
+    expected: {
+      garment: 'shirt',
+      customerName: 'Ramesh Anna',
+      values: { length: 29, chest: 40, shoulder: 17 },
+    },
+  },
+  {
+    name: 'kn: "kaalu uddha" is leg length, not a quarter',
+    transcript: 'pyant, sonta 32 kaalu uddha nalavattu',
+    confidence: 0.9,
+    expected: { garment: 'trouser', values: { waist: 32, length: 40 } },
+  },
+  {
+    name: 'kn: "kai uddha" is sleeve length',
+    transcript: 'kai uddha ippattu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { sleeve: 20 } },
+  },
+  {
+    name: 'kn: out of range is flagged, not written',
+    transcript: 'ede embattaaru',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { issues: [{ kind: 'out_of_range', field: 'chest', value: 86 }] },
+  },
+  {
+    name: 'kn: centimetres in Kannada script',
+    transcript: 'ಎದೆ 90 ಸೆಂಟಿಮೀಟರ್',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 35.43 }, rawContains: { chest: '90 cm' } },
+  },
+  {
+    name: 'kn: descriptive phrase goes to notes (sleeve till the elbow)',
+    transcript: 'tolu monakai tanaka',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { notes: ['tolu monakai tanaka'] },
+  },
+  {
+    name: 'kn: conflict',
+    transcript: 'sonta moovattu, sonta moovatteradu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { issues: [{ kind: 'conflict', field: 'waist', values: [30, 32] }] },
+  },
+  {
+    name: 'kn: spelling drift yede, tholu',
+    transcript: 'yede moovattaaru, tholu hanneradu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36, sleeve: 12 } },
+  },
+  {
+    name: 'kn: inchu is consumed',
+    transcript: 'ede 36 inchu',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { values: { chest: 36 } },
+  },
+  {
+    name: 'kn: low confidence',
+    transcript: 'ede moovattaaru',
+    confidence: 0.5,
+    garment: 'blouse',
+    expected: { issues: [{ kind: 'low_confidence', text: 'ede moovattaaru' }] },
+  },
+  {
+    name: 'kn: field word alone → unheard',
+    transcript: 'ಎದೆ',
+    confidence: 0.9,
+    garment: 'blouse',
+    expected: { issues: [{ kind: 'unheard', field: 'chest' }] },
+  },
 ];
 
 function sortIssues(issues: Issue[]): Issue[] {
@@ -735,6 +933,30 @@ describe('parseQuantity', () => {
     ['thirty six and three quarters', 36.75],
     ['36 inch', 36],
     ['36½', 36.5],
+    // Kannada
+    ['ondu', 1],
+    ['nooru', 100],
+    ['೩೬', 36],
+    ['ippattaidu', 25],
+    ['ಇಪ್ಪತ್ತೈದು', 25],
+    ['ippattu aidu', 25],
+    ['ಮೂವತ್ತು ಆರು', 36],
+    ['ippattmooru', 23],
+    ['ಇಪ್ಪತ್ತಮೂರು', 23],
+    ['ಇಪ್ಪತ್ನಾಲ್ಕು', 24],
+    ['ondoovare', 1.5],
+    ['ಒಂದೂವರೆ', 1.5],
+    ['eraduvare', 2.5],
+    ['ಎರಡೂವರೆ', 2.5],
+    ['aiduvare', 5.5],
+    ['moovattaaru kaalu', 36.25],
+    ['ಮೂವತ್ತಾರು ಕಾಲು', 36.25],
+    ['36 mukkaalu', 36.75],
+    ['ardha', 0.5],
+    ['ಅರ್ಧ', 0.5],
+    ['mukkaalu', 0.75],
+    ['30 mattu ardha', 30.5],
+    ['36 inchu', 36],
   ];
   it.each(ok)('%s → %d', (text, value) => {
     expect(parseQuantity(text)?.value).toBe(value);
@@ -748,7 +970,18 @@ describe('parseQuantity', () => {
     });
   });
 
-  const nope = ['', 'chhaati', 'sawa', 'pauna', 'saadhe', 'kohni tak', 'thirty six banana', 'and a half'];
+  const nope = [
+    '',
+    'chhaati',
+    'sawa',
+    'pauna',
+    'saadhe',
+    'kohni tak',
+    'thirty six banana',
+    'and a half',
+    'kaalu', // "leg" on its own, not a quarter
+    'ede',
+  ];
   it.each(nope)('"%s" → null (no guessing)', (text) => {
     expect(parseQuantity(text)).toBeNull();
   });

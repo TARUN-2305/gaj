@@ -7,7 +7,12 @@ export interface FieldSpec {
   key: string;
   labelEn: string;
   labelHi: string;
-  /** spoken forms, lowercased, Latin + Devanagari */
+  /** Kannada script, e.g. 'ಎದೆ' */
+  labelKn: string;
+  /** romanised labels for on-screen prompts: 'Chhaati', 'Ede' */
+  romanHi: string;
+  romanKn: string;
+  /** spoken forms, lowercased, Latin + Devanagari + Kannada */
   aliases: string[];
   /** plausible range in inches (inclusive) */
   min: number;
@@ -19,6 +24,9 @@ export interface GarmentSchema {
   key: GarmentKey;
   labelEn: string;
   labelHi: string;
+  labelKn: string;
+  romanHi: string;
+  romanKn: string;
   aliases: string[];
   fields: FieldSpec[];
 }
@@ -29,6 +37,8 @@ export interface MeasurementRecord {
   id: string;
   customerName: string;
   customerPhone?: string;
+  /** locality, used to tell two customers with the same name apart */
+  area?: string;
   garment: string;
   /** canonical key -> inches */
   values: Record<string, number>;

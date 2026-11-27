@@ -1,5 +1,7 @@
 /**
- * Deterministic spoken-number parsing for Hindi, Hinglish and English.
+ * Deterministic spoken-number parsing for Hindi, Hinglish, Kannada, Kanglish
+ * and English. All languages are accepted at once, because tailors mix them
+ * mid-sentence ("chest moovattaaru kaalu", "kamar thirty").
  *
  * No AI, no guessing: if a token sequence is not unambiguously a quantity,
  * the reader returns null and the caller treats the words as notes.
@@ -19,18 +21,23 @@ export interface Token {
 }
 
 const DEVANAGARI_DIGITS = '०१२३४५६७८९';
+const KANNADA_DIGITS = '೦೧೨೩೪೫೬೭೮೯';
 const DEVANAGARI_RE = /[ऀ-ॿ]/;
+const KANNADA_RE = /[ಀ-೿]/;
 
-function devanagariDigitsToLatin(s: string): string {
-  return s.replace(/[०-९]/g, (d) => String(DEVANAGARI_DIGITS.indexOf(d)));
+function indicDigitsToLatin(s: string): string {
+  return s
+    .replace(/[०-९]/g, (d) => String(DEVANAGARI_DIGITS.indexOf(d)))
+    .replace(/[೦-೯]/g, (d) => String(KANNADA_DIGITS.indexOf(d)));
 }
 
 /**
  * Normalise one word into a lookup key.
  *
  * Devanagari: strip nukta, treat chandrabindu as anusvara (ASR is inconsistent
- * about both). Latin: fold the spelling drift typical of romanised Hindi —
- * `chh`→`ch`, `w`→`v`, long vowels doubled or not, consonants doubled or not.
+ * about both). Kannada: strip ZWJ/ZWNJ and nukta. Latin: fold the spelling
+ * drift typical of romanised Hindi and Kannada — `chh`→`ch`, `w`→`v`, long
+ * vowels doubled or not, consonants doubled or not.
  */
 export function normalizeWord(word: string): string {
   let w = word.normalize('NFC').toLowerCase();
@@ -39,7 +46,11 @@ export function normalizeWord(word: string): string {
       .normalize('NFD')
       .replace(/़/g, '') // nukta
       .replace(/ँ/g, 'ं') // chandrabindu -> anusvara
+      .replace(/[‌‍]/g, '')
       .normalize('NFC');
+  }
+  if (KANNADA_RE.test(w)) {
+    return w.replace(/[‌‍಼]/g, '').normalize('NFC');
   }
   w = w.normalize('NFD').replace(/[̀-ͯ]/g, ''); // strip Latin diacritics
   if (/^\d+(\.\d+)?$/.test(w)) return w;
@@ -54,7 +65,7 @@ export function normalizeWord(word: string): string {
 
 /** Split a transcript into word tokens and phrase-boundary tokens. */
 export function tokenize(text: string): Token[] {
-  let s = devanagariDigitsToLatin(text.normalize('NFC'));
+  let s = indicDigitsToLatin(text.normalize('NFC'));
   s = s
     .replace(/(\d)\s*½/g, '$1.5')
     .replace(/(\d)\s*¼/g, '$1.25')
@@ -256,9 +267,169 @@ function buildMap(...tables: Array<Array<[number, string[]]>>): {
   return { map, collisions };
 }
 
-const SIMPLE = buildMap(HINDI_NUMBERS, ENGLISH_UNITS, ENGLISH_TEENS);
-const TENS = buildMap(ENGLISH_TENS);
-const UNITS = buildMap(ENGLISH_UNITS);
+// ---------------------------------------------------------------------------
+// Kannada. Units and teens are listed; 21–99 are generated from tens + unit
+// with the sandhi Kannada speakers and ASR actually produce:
+//   ippattu + aidu  -> ippattaidu   ಇಪ್ಪತ್ತು + ಐದು -> ಇಪ್ಪತ್ತೈದು
+//   ippattu + mooru -> ippattmooru / ippattamooru, ಇಪ್ಪತ್ತಮೂರು / ಇಪ್ಪತ್ಮೂರು
+// Split forms ("ippattu aidu", "ಮೂವತ್ತು ಆರು") are read compositionally.
+// ---------------------------------------------------------------------------
+
+const KN_UNITS_LATIN: Array<[number, string[]]> = [
+  [1, ['ondu']],
+  [2, ['eradu', 'yeradu', 'eraDu']],
+  [3, ['mooru']],
+  [4, ['naalku', 'nalku']],
+  [5, ['aidu', 'aidhu', 'aydu']],
+  [6, ['aaru']],
+  [7, ['elu', 'eelu', 'yelu', 'yeelu']],
+  [8, ['entu', 'yentu']],
+  [9, ['ombattu', 'ombathu']],
+];
+const KN_TEENS_LATIN: Array<[number, string[]]> = [
+  [10, ['hattu', 'hathu']],
+  [11, ['hannondu']],
+  [12, ['hanneradu']],
+  [13, ['hadimooru']],
+  [14, ['hadinaalku']],
+  [15, ['hadinaidu', 'hadinaydu']],
+  [16, ['hadinaaru']],
+  [17, ['hadinelu', 'hadineelu']],
+  [18, ['hadinentu']],
+  [19, ['hattombattu', 'hathombathu']],
+  [100, ['nooru']],
+];
+const KN_TENS_LATIN: Array<[number, string[]]> = [
+  [20, ['ippattu', 'ippathu']],
+  [30, ['moovattu', 'moovathu']],
+  [40, ['nalavattu', 'nalavathu', 'nalvattu']],
+  [50, ['aivattu', 'aivathu']],
+  [60, ['aravattu', 'aravathu']],
+  [70, ['eppattu', 'eppathu', 'yeppattu']],
+  [80, ['embattu', 'embathu', 'yembattu']],
+  [90, ['tombattu', 'tombathu', 'thombattu']],
+];
+
+const KN_UNITS_SCRIPT: Array<[number, string]> = [
+  [1, 'ಒಂದು'],
+  [2, 'ಎರಡು'],
+  [3, 'ಮೂರು'],
+  [4, 'ನಾಲ್ಕು'],
+  [5, 'ಐದು'],
+  [6, 'ಆರು'],
+  [7, 'ಏಳು'],
+  [8, 'ಎಂಟು'],
+  [9, 'ಒಂಬತ್ತು'],
+];
+const KN_TEENS_SCRIPT: Array<[number, string[]]> = [
+  [10, ['ಹತ್ತು']],
+  [11, ['ಹನ್ನೊಂದು']],
+  [12, ['ಹನ್ನೆರಡು']],
+  [13, ['ಹದಿಮೂರು']],
+  [14, ['ಹದಿನಾಲ್ಕು']],
+  [15, ['ಹದಿನೈದು']],
+  [16, ['ಹದಿನಾರು']],
+  [17, ['ಹದಿನೇಳು']],
+  [18, ['ಹದಿನೆಂಟು']],
+  [19, ['ಹತ್ತೊಂಬತ್ತು']],
+  [100, ['ನೂರು']],
+];
+const KN_TENS_SCRIPT: Array<[number, string]> = [
+  [20, 'ಇಪ್ಪತ್ತು'],
+  [30, 'ಮೂವತ್ತು'],
+  [40, 'ನಲವತ್ತು'],
+  [50, 'ಐವತ್ತು'],
+  [60, 'ಅರವತ್ತು'],
+  [70, 'ಎಪ್ಪತ್ತು'],
+  [80, 'ಎಂಬತ್ತು'],
+  [90, 'ತೊಂಬತ್ತು'],
+];
+
+/** Independent Kannada vowel -> the vowel sign it becomes after a consonant. */
+const KN_VOWEL_SIGN: Record<string, string> = {
+  'ಅ': '',
+  'ಆ': 'ಾ',
+  'ಇ': 'ಿ',
+  'ಈ': 'ೀ',
+  'ಉ': 'ು',
+  'ಊ': 'ೂ',
+  'ಎ': 'ೆ',
+  'ಏ': 'ೇ',
+  'ಐ': 'ೈ',
+  'ಒ': 'ೊ',
+  'ಓ': 'ೋ',
+  'ಔ': 'ೌ',
+};
+const KN_U = 'ು'; // ು
+const KN_UU = 'ೂ'; // ೂ
+
+function knCompounds(): { latin: Array<[number, string[]]>; script: Array<[number, string[]]> } {
+  const latin: Array<[number, string[]]> = [];
+  const script: Array<[number, string[]]> = [];
+  for (const [tens, tensWords] of KN_TENS_LATIN) {
+    for (const [unit, unitWords] of KN_UNITS_LATIN) {
+      const forms: string[] = [];
+      for (const t of tensWords) {
+        const stem = t.slice(0, -1); // drop final -u
+        for (const u of unitWords.filter((w) => !w.startsWith('y'))) {
+          forms.push(stem + u);
+          if (!/^[aeiou]/.test(u)) forms.push(`${stem}a${u}`);
+        }
+      }
+      latin.push([tens + unit, forms]);
+    }
+  }
+  for (const [tens, t] of KN_TENS_SCRIPT) {
+    const stem = t.slice(0, -1); // ...ತ್ತ
+    for (const [unit, u] of KN_UNITS_SCRIPT) {
+      const first = u.charAt(0);
+      const sign = KN_VOWEL_SIGN[first];
+      const forms =
+        sign !== undefined
+          ? [stem + sign + u.slice(1)]
+          : [stem + u, stem.slice(0, -1) + u]; // ಇಪ್ಪತ್ತಮೂರು, ಇಪ್ಪತ್ಮೂರು
+      script.push([tens + unit, forms]);
+    }
+  }
+  return { latin, script };
+}
+
+const KN_COMPOUNDS = knCompounds();
+const KN_TENS_ALL: Array<[number, string[]]> = [
+  ...KN_TENS_LATIN,
+  ...KN_TENS_SCRIPT.map(([v, w]) => [v, [w]] as [number, string[]]),
+];
+const KN_UNITS_ALL: Array<[number, string[]]> = [
+  ...KN_UNITS_LATIN,
+  ...KN_UNITS_SCRIPT.map(([v, w]) => [v, [w]] as [number, string[]]),
+];
+
+const SIMPLE = buildMap(
+  HINDI_NUMBERS,
+  ENGLISH_UNITS,
+  ENGLISH_TEENS,
+  KN_UNITS_ALL,
+  KN_TEENS_LATIN,
+  KN_TEENS_SCRIPT,
+  KN_COMPOUNDS.latin,
+  KN_COMPOUNDS.script,
+);
+/** Words that may be followed by a unit word: "thirty six", "moovattu aaru". */
+const TENS = buildMap(ENGLISH_TENS, KN_TENS_ALL);
+const UNITS = buildMap(ENGLISH_UNITS, KN_UNITS_ALL);
+
+/** A single word that is a whole number on its own. */
+function wholeWord(norm: string): number | undefined {
+  return SIMPLE.map.get(norm) ?? TENS.map.get(norm);
+}
+
+/** The usual romanised word for n, for on-screen prompts ("chhattis", "moovattaaru"). */
+export function numberWord(n: number, lang: 'hi' | 'kn'): string | undefined {
+  if (!Number.isInteger(n)) return undefined;
+  if (lang === 'hi') return HINDI_NUMBERS.find(([v]) => v === n)?.[1][0];
+  const all = [...KN_UNITS_LATIN, ...KN_TEENS_LATIN, ...KN_TENS_LATIN, ...KN_COMPOUNDS.latin];
+  return all.find(([v]) => v === n)?.[1][0];
+}
 
 /** Spellings that normalise to the same key with different values. Must stay empty. */
 export const NUMBER_WORD_COLLISIONS: readonly string[] = [
@@ -277,7 +448,18 @@ const STANDALONE: Map<string, number> = new Map([
   ...['dhai', 'dhaai', 'adhai', 'ढाई'].map((w) => [normalizeWord(w), 2.5] as const),
   ...['aadha', 'adha', 'आधा'].map((w) => [normalizeWord(w), 0.5] as const),
   ...['half'].map((w) => [normalizeWord(w), 0.5] as const),
+  ...['ardha', 'artha', 'ಅರ್ಧ'].map((w) => [normalizeWord(w), 0.5] as const),
+  ...['mukkaalu', 'mukkalu', 'ಮುಕ್ಕಾಲು'].map((w) => [normalizeWord(w), 0.75] as const),
 ]);
+// Kannada fractions are suffixes, added to the number before them:
+//   moovattaaru kaalu = 36¼, moovattaaru mukkaalu = 36¾, eraduvare = 2½
+const KAALU = keySet(['kaalu', 'ಕಾಲು']); // + 0.25 (only straight after a number)
+const MUKKAALU = keySet(['mukkaalu', 'ಮುಕ್ಕಾಲು']); // + 0.75
+const ARDHA = keySet(['ardha', 'artha', 'ಅರ್ಧ']); // + 0.5
+const VARE = keySet(['vare', 'oovare', 'uvare', 'ವರೆ', 'ಊವರೆ', 'ಉವರೆ']); // + 0.5
+const MATTU = keySet(['mattu', 'matthu', 'ಮತ್ತು']); // "and"
+/** "kaalu" also means leg: "kaalu uddha" is leg length, not a quarter. */
+const KAALU_BLOCKERS = keySet(['uddha', 'udda', 'ಉದ್ದ', 'suttu', 'ಸುತ್ತು', 'length']);
 const AUR = keySet(['aur', 'or', 'और']);
 const AADHA = keySet(['aadha', 'adha', 'आधा']);
 const AND = keySet(['and', 'n']);
@@ -286,9 +468,20 @@ const HALF = keySet(['half']);
 const QUARTER = keySet(['quarter', 'quarters']);
 const THREE = keySet(['three', '3']);
 const POINT = keySet(['point', 'dashamlav', 'दशमलव']);
-const HUNDRED = keySet(['hundred']);
+const HUNDRED = keySet(['hundred', 'sau']);
 
-export const INCH_WORDS = keySet(['inch', 'inches', 'ich', 'inchh', 'इंच', 'इन्च']);
+export const INCH_WORDS = keySet([
+  'inch',
+  'inches',
+  'ich',
+  'inchh',
+  'inchu',
+  'इंच',
+  'इन्च',
+  'ಇಂಚು',
+  'ಇಂಚ್',
+  'ಇಂಚ',
+]);
 export const CM_WORDS = keySet([
   'cm',
   'cms',
@@ -302,6 +495,11 @@ export const CM_WORDS = keySet([
   'सेंटीमीटर',
   'सेंटिमीटर',
   'सेमी',
+  'sentimeetar',
+  'sentimitar',
+  'ಸೆಂಟಿಮೀಟರ್',
+  'ಸೆಂ.ಮೀ',
+  'ಸೆಂಟಿ',
 ]);
 
 /** Every fraction/quantity word, for speech-recognition phrase biasing. */
@@ -323,6 +521,15 @@ export const FRACTION_WORDS: readonly string[] = [
   'आधा',
   'aur aadha',
   'aur pauna',
+  'kaalu',
+  'ಕಾಲು',
+  'mukkaalu',
+  'ಮುಕ್ಕಾಲು',
+  'ardha',
+  'ಅರ್ಧ',
+  'ವರೆ',
+  'ಒಂದೂವರೆ',
+  'ಎರಡೂವರೆ',
 ];
 
 export const CM_PER_INCH = 2.54;
@@ -407,6 +614,22 @@ function readSuffix(tokens: Token[], i: number): { add: number; next: number } |
 
   if (CHA.has(a)) return { add: 0.25, next: i + 1 };
 
+  // Kannada suffix fractions
+  if (KAALU.has(a)) {
+    const b = w(i + 1);
+    if (b !== undefined && KAALU_BLOCKERS.has(b)) return null; // "kaalu uddha" = leg length
+    return { add: 0.25, next: i + 1 };
+  }
+  if (MUKKAALU.has(a)) return { add: 0.75, next: i + 1 };
+  if (ARDHA.has(a) || VARE.has(a)) return { add: 0.5, next: i + 1 };
+  if (MATTU.has(a)) {
+    const b = w(i + 1);
+    if (b !== undefined && ARDHA.has(b)) return { add: 0.5, next: i + 2 };
+    if (b !== undefined && MUKKAALU.has(b)) return { add: 0.75, next: i + 2 };
+    if (b !== undefined && KAALU.has(b)) return { add: 0.25, next: i + 2 };
+    return null;
+  }
+
   if (AUR.has(a)) {
     const b = w(i + 1);
     if (b !== undefined && AADHA.has(b)) return { add: 0.5, next: i + 2 };
@@ -426,6 +649,20 @@ function readSuffix(tokens: Token[], i: number): { add: number; next: number } |
     return null;
   }
   return null;
+}
+
+/** X-vare glued into one word -> X, else undefined. */
+function gluedVare(norm: string): number | undefined {
+  if (norm.length > 4 && norm.endsWith('vare')) {
+    const stem = norm.slice(0, -4); // "onduvare" -> "ondu"
+    return wholeWord(stem) ?? wholeWord(`${stem}u`);
+  }
+  if (norm.length > 3 && norm.endsWith('ವರೆ')) {
+    let stem = norm.slice(0, -3);
+    if (stem.endsWith(KN_UU)) stem = stem.slice(0, -1) + KN_U; // ಎರಡೂ -> ಎರಡು
+    return wholeWord(stem);
+  }
+  return undefined;
 }
 
 function round4(n: number): number {
@@ -464,6 +701,9 @@ export function readQuantity(tokens: Token[], i: number): QuantityMatch | null {
         return finish(tokens, i, next, value);
       }
     }
+    // glued Kannada half: "ondoovare", "eraduvare", "ಮೂವತ್ತಾರೂವರೆ"
+    const glued = gluedVare(t.norm);
+    if (glued !== undefined) return finish(tokens, i, i + 1, glued + 0.5);
     const base = readBase(tokens, i);
     if (!base) return null;
     value = base.value;

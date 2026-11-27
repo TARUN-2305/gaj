@@ -19,9 +19,13 @@ const FILLER = new Set(
     'ka', 'ki', 'ke', 'hai', 'hain', 'is', 'the', 'of', 'um', 'uh', 'hmm', 'ok', 'okay',
     'aur', 'and', 'toh', 'to', 'naap', 'naa', 'वाला', 'का', 'की', 'के', 'है', 'हैं',
     'और', 'तो', 'नाप',
+    // Kannada: and, is, measurement, their
+    'mattu', 'ide', 'alate', 'alathe', 'avara', 'ಮತ್ತು', 'ಇದೆ', 'ಅಳತೆ', 'ಅವರ',
   ].map(normalizeWord),
 );
-const NAME_TRAILING = new Set(['ka', 'ki', 'ke', 'का', 'की', 'के'].map(normalizeWord));
+const NAME_TRAILING = new Set(
+  ['ka', 'ki', 'ke', 'का', 'की', 'के', 'avara', 'ಅವರ'].map(normalizeWord),
+);
 
 interface AliasEntry {
   key: string;
