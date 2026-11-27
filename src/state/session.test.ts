@@ -288,3 +288,18 @@ describe('state machine rules', () => {
     expect(h.state.draft).toBeNull();
   });
 });
+
+describe('on-screen prompt', () => {
+  it('a question stays until answered, then clears', () => {
+    let s = begin(initialState('hi-IN'), null).state;
+    const ctx: Ctx = { now: 0, newId: () => 'x', records: [] };
+    const say = (t: string) => (s = handle(s, { transcript: t, confidence: 0.9, tier: 4 }, ctx).state);
+    say('Sunita didi, blouse');
+    say('chhaati chhiyaasi');
+    expect(s.prompt?.text).toBe('Chhaati chhiyaasi inch? Phir boliye.');
+    say('um'); // noise does not erase an open question
+    expect(s.prompt?.text).toBe('Chhaati chhiyaasi inch? Phir boliye.');
+    say('chhaati chhattis');
+    expect(s.prompt).toBeNull();
+  });
+});

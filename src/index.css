@@ -2,25 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Tokens in OKLCH. Every colour has one job; see DESIGN.md. */
+:root {
+  --paper: 98.5% 0.004 250;
+  --surface: 95% 0.008 250;
+  --line: 86% 0.012 250;
+  --ink: 24% 0.04 262;
+  --muted: 46% 0.03 260;
+  --tape: 84% 0.155 88;
+  --tape-ink: 24% 0.04 262;
+  --mark: 92% 0.1 95;
+  --alert: 53% 0.19 32;
+  --ok: 48% 0.12 155;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: 19% 0.02 262;
+    --surface: 24% 0.022 262;
+    --line: 36% 0.02 262;
+    --ink: 95% 0.008 250;
+    --muted: 76% 0.015 255;
+    --mark: 42% 0.09 90;
+    --alert: 74% 0.15 38;
+    --ok: 78% 0.13 155;
+    color-scheme: dark;
+  }
+}
+
 html {
-  font-size: 20px; /* minimum body text; the tailor is at arm's length */
-  color-scheme: dark;
+  font-size: 20px; /* body minimum: the tailor is at arm's length */
 }
 
 body {
-  @apply bg-gray-950 text-white antialiased;
+  @apply bg-paper font-body text-base text-ink antialiased;
   min-width: 360px;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    'Nirmala UI',
-    'Noto Sans',
-    'Noto Sans Kannada',
-    'Noto Sans Devanagari',
-    'Tunga',
-    'Mangal',
-    sans-serif;
+  font-optical-sizing: auto;
+}
+
+h1,
+h2,
+h3 {
+  @apply font-display font-semibold;
+  text-wrap: balance;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+:focus-visible {
+  outline: 3px solid oklch(var(--ink));
+  outline-offset: 3px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 details > summary {
@@ -28,4 +68,18 @@ details > summary {
 }
 details > summary::-webkit-details-marker {
   display: none;
+}
+
+@keyframes listening {
+  50% {
+    opacity: 0.35;
+  }
+}
+.listening-dot {
+  animation: listening 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .listening-dot {
+    animation: none;
+  }
 }

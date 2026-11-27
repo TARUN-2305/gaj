@@ -139,7 +139,7 @@ by default).
 npx vitest run
 ```
 
-**239 tests passing**, including:
+**240 tests passing**, including:
 
 - **114-case parser fixture table** (`src/domain/parser.test.ts`) — Hinglish, Devanagari,
   English, mixed script, every fraction form at least twice, out-of-range, centimetres,
@@ -171,3 +171,11 @@ src/speech   recognizer (chained restart loop, Tier 2), speaker (voice cascade),
 src/state    session state machine, prompts, commands, retrieval, orders, Dexie db, seed, controller
 src/ui       Home, Session, Customer list (+PIN), Record detail, tier badge
 ```
+
+## Design
+
+The UI follows the [Impeccable](https://impeccable.style) design rules; the context lives in
+[PRODUCT.md](PRODUCT.md) and the system in [DESIGN.md](DESIGN.md). In short: a ruled naap-book
+page instead of cards, one accent taken from the measuring tape, OKLCH colour tokens that pass
+WCAG AA in light and dark (light by default, for daylight), and self-hosted Baloo 2 / Baloo Tamma 2
+with Hind / Hind Mysuru, so Latin, Devanagari and Kannada read as one family, even offline.

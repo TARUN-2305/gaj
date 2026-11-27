@@ -1,14 +1,16 @@
 import { DEMO_SCRIPTS } from '../speech/demoScripts';
-import { dateText, garmentLabel, LANGS } from '../state/prompts';
+import { dateText, garmentLabel, LANGS, type Lang } from '../state/prompts';
 import type { Gaj } from '../state/useGaj';
-import { Button, Card, tr } from './kit';
+import { Button, Icon, Ruled, Screen, Section, tr } from './kit';
 import TierBadge from './TierBadge';
 
-function sameDay(a: number, b: number) {
-  const x = new Date(a);
-  const y = new Date(b);
-  return x.toDateString() === y.toDateString();
-}
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+
+const LANG_NOTE: Record<Lang, string> = {
+  'hi-IN': 'lambai, chhaati, sawa, saadhe',
+  'kn-IN': 'ಉದ್ದ, ಎದೆ, ಕಾಲು, ಮುಕ್ಕಾಲು',
+  'en-IN': 'length, chest, and a quarter',
+};
 
 export default function HomeScreen({
   gaj,
@@ -27,99 +29,131 @@ export default function HomeScreen({
     ...(o.trialDate && sameDay(o.trialDate, now) ? [{ o, kind: 'trial' as const }] : []),
     ...(o.deliveryDate && sameDay(o.deliveryDate, now) ? [{ o, kind: 'delivery' as const }] : []),
   ]);
+  const next = gaj.orders
+    .filter((o) => (o.deliveryDate ?? 0) > now && !sameDay(o.deliveryDate!, now))
+    .sort((a, b) => a.deliveryDate! - b.deliveryDate!)[0];
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-5 px-4 py-6">
-      <header className="flex items-end justify-between gap-2">
-        <div>
-          <h1 className="text-5xl font-bold tracking-tight">Gaj · गज · ಗಜ</h1>
-          <p className="mt-1 text-gray-300">{tr(lang, 'Haath-free naap book', 'Kai-free alate pustaka', 'Hands-free naap book')}</p>
-        </div>
+    <Screen>
+      <header>
+        <h1 className="text-4xl font-bold">
+          Gaj <span className="font-semibold text-muted">गज ಗಜ</span>
+        </h1>
+        <p className="mt-1 text-muted">{tr(lang, 'Haath-free naap book', 'Kai-free alate pustaka', 'The hands-free naap book')}</p>
       </header>
-
-      <TierBadge mic={gaj.mic} speaker={gaj.speaker} />
 
       <button
         type="button"
         onClick={onStart}
-        className="min-h-[9rem] w-full rounded-3xl bg-amber-400 px-6 py-8 text-4xl font-extrabold text-gray-950 shadow-lg active:bg-amber-500"
+        className="mt-8 flex w-full flex-col items-start gap-1 rounded-xl bg-tape px-6 py-7 text-left text-tape-ink transition-colors duration-150 hover:bg-tape/90"
       >
-        🎙 {tr(lang, 'Naap shuru', 'Alate shuru · ಅಳತೆ ಶುರು', 'Start measuring')}
-        <span className="mt-2 block text-lg font-semibold">
+        <span className="flex items-center gap-3 font-display text-3xl font-bold">
+          <Icon name="mic" />
+          {tr(lang, 'Naap shuru', 'Alate shuru', 'Start measuring')}
+        </span>
+        <span className="text-lg">
           {tr(lang, 'Ek tap. Phir sirf boliye.', 'Ondu tap. Nantara maatra heli.', 'One tap. Then just talk.')}
         </span>
       </button>
 
-      <Card>
-        <label className="block text-lg text-gray-300" htmlFor="lang">
-          {tr(lang, 'Bhasha', 'Bhaashe · ಭಾಷೆ', 'Language')}
-        </label>
-        <select
-          id="lang"
-          value={lang}
-          onChange={(e) => gaj.setLang(e.target.value as typeof lang)}
-          className="mt-1 min-h-tap w-full rounded-xl border border-gray-600 bg-gray-800 px-3 text-xl"
-        >
-          {LANGS.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button onClick={() => void gaj.toggleOnDevice()} disabled={!gaj.mic.apiPresent}>
-            {gaj.mic.onDevice ? '✓ Offline mode on' : 'Offline mode'}
-          </Button>
-          {gaj.mic.onDeviceMessage && <p className="text-base text-gray-300">{gaj.mic.onDeviceMessage}</p>}
-        </div>
-      </Card>
+      <div className="mt-4">
+        <TierBadge mic={gaj.mic} speaker={gaj.speaker} />
+      </div>
 
-      <Card>
-        <h2 className="text-2xl font-bold">{tr(lang, 'Aaj', 'Ivattu · ಇವತ್ತು', 'Today')}</h2>
-        {today.length === 0 ? (
-          <p className="mt-2 text-gray-400">{tr(lang, 'Aaj koi trial ya delivery nahi.', 'Ivattu yaava trial athava delivery illa.', 'No trials or deliveries today.')}</p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-2">
-            {today.map(({ o, kind }) => (
-              <li key={o.id + kind} className="flex justify-between gap-2 rounded-xl bg-gray-800 px-3 py-2">
+      <Section title={tr(lang, 'Bhasha', 'ಭಾಷೆ', 'Language')}>
+        <div role="radiogroup" aria-label="Language" className="flex flex-col gap-2">
+          {LANGS.map((l) => {
+            const on = l.code === lang;
+            return (
+              <button
+                key={l.code}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => gaj.setLang(l.code)}
+                className={`flex min-h-tap items-center justify-between gap-3 rounded border px-4 py-2 text-left transition-colors duration-150 ${
+                  on ? 'border-ink bg-surface' : 'border-line hover:border-muted'
+                }`}
+              >
                 <span>
-                  <b>{o.customerName}</b> · {o.quantity} {garmentLabel(o.garment, lang)}
+                  <span className="block text-lg font-semibold">{l.label}</span>
+                  <span className="block text-muted">{LANG_NOTE[l.code]}</span>
                 </span>
-                <span className={kind === 'trial' ? 'text-sky-300' : 'text-emerald-300'}>{kind}</span>
+                {on && <Icon name="check" className="text-ink" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button onClick={() => void gaj.toggleOnDevice()} disabled={!gaj.mic.apiPresent} aria-pressed={gaj.mic.onDevice}>
+            {gaj.mic.onDevice && <Icon name="check" />}
+            {tr(lang, 'Offline mode', 'Offline mode', 'Offline mode')}
+          </Button>
+          {gaj.mic.onDeviceMessage && <p className="text-muted">{gaj.mic.onDeviceMessage}</p>}
+        </div>
+      </Section>
+
+      <Section title={tr(lang, 'Aaj', 'ಇವತ್ತು', 'Today')}>
+        {today.length === 0 ? (
+          <p className="text-muted">
+            {tr(lang, 'Aaj koi trial ya delivery nahi.', 'Ivattu yaava trial athava delivery illa.', 'No trials or deliveries today.')}
+          </p>
+        ) : (
+          <Ruled>
+            {today.map(({ o, kind }) => (
+              <li key={o.id + kind} className="flex items-baseline justify-between gap-3 py-3">
+                <span>
+                  <span className="font-semibold">{o.customerName}</span>
+                  <span className="text-muted">
+                    {' '}
+                    · {o.quantity} {garmentLabel(o.garment, lang)}
+                  </span>
+                </span>
+                <span className="font-semibold">{kind === 'trial' ? 'Trial' : 'Delivery'}</span>
               </li>
             ))}
-          </ul>
+          </Ruled>
         )}
-        {gaj.orders.some((o) => (o.deliveryDate ?? 0) > now) && (
-          <p className="mt-3 text-base text-gray-400">
-            Next delivery:{' '}
-            {(() => {
-              const next = gaj.orders
-                .filter((o) => (o.deliveryDate ?? 0) > now)
-                .sort((a, b) => a.deliveryDate! - b.deliveryDate!)[0]!;
-              return `${next.customerName}, ${dateText(next.deliveryDate!)}`;
-            })()}
+        {next && (
+          <p className="mt-3 text-muted">
+            Next delivery: <span className="text-ink">{next.customerName}</span>, {dateText(next.deliveryDate!)}
           </p>
         )}
-      </Card>
+      </Section>
 
-      <Card>
-        <h2 className="text-2xl font-bold">{tr(lang, 'Demo (bina mic)', 'Demo (mic illade)', 'Demo (no mic needed)')}</h2>
-        <p className="mt-1 text-base text-gray-400">
-          Plays recorded-style utterances through the same pipeline as the microphone.
+      <Section title={tr(lang, 'Demo, bina mic', 'Demo, mic illade', 'Demo, no microphone')}>
+        <p className="mb-3 max-w-[60ch] text-muted">
+          {tr(
+            lang,
+            'Pehle se likhe vaakya. Bilkul mic ki tarah chalte hain.',
+            'Modale bareda vaakyagalu. Mic tarahave kelasa maaduttave.',
+            'Recorded-style lines, sent through the same path as the microphone.',
+          )}
         </p>
-        <div className="mt-3 flex flex-col gap-2">
+        <Ruled>
           {DEMO_SCRIPTS[lang].map((s) => (
-            <Button key={s.id} onClick={() => onDemo(s.id)}>
-              ▶ {s.title}
-            </Button>
+            <li key={s.id}>
+              <button
+                type="button"
+                onClick={() => onDemo(s.id)}
+                className="flex min-h-tap w-full items-center gap-3 py-2 text-left text-lg hover:bg-surface"
+              >
+                <Icon name="play" className="text-muted" />
+                <span className="flex-1">{s.title}</span>
+                <span className="text-muted">{s.lines.length}</span>
+              </button>
+            </li>
           ))}
-        </div>
-      </Card>
+        </Ruled>
+      </Section>
 
-      <Button variant="secondary" className="text-2xl" onClick={onCustomers}>
-        📒 {tr(lang, 'Naap book', 'Alate pustaka', 'Naap book')} ({gaj.records.length})
-      </Button>
-    </main>
+      <Section title={tr(lang, 'Naap book', 'ಅಳತೆ ಪುಸ್ತಕ', 'Naap book')}>
+        <Button icon="book" onClick={onCustomers} className="w-full text-lg">
+          <span className="flex-1">
+            {gaj.records.length} {tr(lang, 'naap', 'alate', 'records')}
+          </span>
+        </Button>
+      </Section>
+    </Screen>
   );
 }

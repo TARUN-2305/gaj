@@ -186,6 +186,10 @@ class Run {
     if (this.st.draft) this.fx.push({ type: 'persistDraft', draft: this.st.draft });
   }
   result(): Step {
+    // A question stays on screen until it is answered; once the machine is
+    // just listening again, an old prompt would be misleading.
+    const spoke = this.fx.some((e) => e.type === 'say');
+    if (!spoke && this.st.phase !== 'CLARIFY' && this.st.phase !== 'READBACK') this.st.prompt = null;
     return { state: this.st, effects: this.fx };
   }
   ensureDraft(): Draft {
@@ -459,7 +463,11 @@ function capture(run: Run, text: string): void {
 
   const issue = pickIssue(r.issues);
   const anything = opened || keys.length > 0 || r.notes.length > 0;
-  if (!anything && !issue && !hadDraft) st.draft = null; // noise: don't start a record
+  if (!anything && !issue && !done) {
+    // noise ("um", a cough): change nothing, keep any open question
+    if (!hadDraft) st.draft = null;
+    return;
+  }
 
   if (issue) {
     st.pending = issue;
