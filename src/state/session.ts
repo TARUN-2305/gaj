@@ -21,7 +21,9 @@ import type {
   Tier,
 } from '../domain/types';
 import * as C from './commands';
+import { orderHandler, pendingOrderHandler } from './orders';
 import { prompts, type Lang, type Prompt } from './prompts';
+import { choiceHandler, retrieveHandler } from './retrieve';
 
 export type Phase =
   | 'IDLE'
@@ -203,8 +205,16 @@ class Run {
 
 /** A command handler: returns true if it consumed the utterance. */
 export type Handler = (run: Run, toks: Token[]) => boolean;
-const handlers: Handler[] = [];
 export type { Run };
+
+// Checked in order before ordinary capture. (retrieve.ts / orders.ts import
+// only types from this module, so there is no runtime cycle.)
+const handlers: Handler[] = [
+  pendingOrderHandler,
+  choiceHandler,
+  orderHandler,
+  retrieveHandler,
+];
 
 export function handle(prev: SessionState, u: Utterance, ctx: Ctx): Step {
   const text = u.transcript.trim();
