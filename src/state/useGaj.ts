@@ -11,13 +11,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MeasurementRecord, Order, Tier } from '../domain/types';
-import { callAgent, unspokenNumbers } from '../speech/agentClient';
+import { getSchema } from '../domain/schemas';
+import { callAgent, checkReply, unspokenNumbers } from '../speech/agentClient';
 import { MicCapture } from '../speech/capture';
 import { enableOnDevice, Recognizer, requestMic, speechApi, type RecFailure } from '../speech/recognizer';
 import { fetchHealth, playAudio, serverAsr, serverTts, stopAudio, type Health } from '../speech/serverSpeech';
 import { cancelSpeech, onSpeakerStatus, reportServerVoice, speak, type SpeakerStatus } from '../speech/speaker';
 import * as store from './db';
-import { prompts, type Lang, type Prompt } from './prompts';
+import { fieldLabel, prompts, type Lang, type Prompt } from './prompts';
 import { begin, handle, initialState, stop, type Effect, type SessionState, type Utterance } from './session';
 
 const LANG_KEY = 'gaj.lang';
@@ -116,6 +117,9 @@ export function useGaj() {
   const capRef = useRef<MicCapture>(new MicCapture());
   const chain = useRef<Promise<void>>(Promise.resolve());
   const asrChain = useRef<Promise<void>>(Promise.resolve());
+  /** did the state machine speak for the last utterance? */
+  const lastSpoke = useRef(false);
+  const turns = useRef<Array<{ heard: string; said: string }>>([]);
 
   const commit = useCallback((s: SessionState) => {
     sessionRef.current = s;
@@ -250,15 +254,30 @@ export function useGaj() {
         phaseBeforeParsing.current = step.state.phase;
         commit(step.state);
         setMic((m) => ({ ...m, tier: u.tier }));
+        lastSpoke.current = step.effects.some((e) => e.type === 'say');
         await runEffects(step.effects);
       }),
     [commit, enqueue, runEffects],
   );
 
+  /** Speak a reply the filter has approved, and show it as the current prompt. */
+  const speakReply = useCallback(
+    (p: Prompt) =>
+      enqueue(async () => {
+        commit({ ...sessionRef.current, prompt: p });
+        await say(p);
+      }),
+    [commit, enqueue, say],
+  );
+
   /**
-   * Real speech goes through the AI agent when one is configured: it rewrites
-   * the messy transcript into Gaj's command language. Its line is only used if
-   * every number in it was actually spoken; otherwise Gaj asks again.
+   * Thinker + filter + executor.
+   * The thinker (Sarvam LLM, server-side) reads the situation and what was
+   * heard, and returns commands and possibly a reply. The filter (code) only
+   * lets commands through if every number in them was spoken, and only lets a
+   * reply be spoken if it passes checkReply. The executor (state machine) runs
+   * the commands and still owns range questions, read-back and saving; the
+   * thinker's reply is used only when the state machine has nothing to say.
    */
   const understandAndSubmit = useCallback(
     async (u: Utterance) => {
@@ -266,30 +285,57 @@ export function useGaj() {
       const h = healthRef.current;
       if (!h?.agent || h.agent.engine === 'none') {
         setUnderstood('');
-        return submit(u);
+        await submit(u);
+        return;
       }
       const s = sessionRef.current;
+      const schema = getSchema(s.draft?.garment);
+      const values = s.draft?.values ?? {};
       setInterim('…');
       const r = await callAgent(u.transcript, s.lang, {
         phase: phaseBeforeParsing.current,
         garment: s.draft?.garment,
         customer: s.draft?.customerName,
         asked: s.prompt?.text,
-        filled: s.draft ? Object.keys(s.draft.values) : [],
+        filled: values,
+        missing_required: schema?.fields.filter((f) => f.required && values[f.key] === undefined).map((f) => f.key),
+        empty_optional: schema?.fields.filter((f) => !f.required && values[f.key] === undefined).map((f) => f.key),
+        recent: turns.current.slice(-4),
+        // the field words to use when speaking, in this session's language
+        labels: Object.fromEntries((schema?.fields ?? []).map((f) => [f.key, `${fieldLabel(f, s.lang)} / ${s.lang === 'kn-IN' ? f.labelKn : s.lang === 'hi-IN' ? f.labelHi : f.labelEn}`])),
       });
       setInterim('');
+      const remember = () => {
+        turns.current = [...turns.current, { heard: u.transcript, said: sessionRef.current.prompt?.text ?? '' }].slice(-6);
+      };
       if (!r) {
         setUnderstood('');
-        return submit(u); // agent unreachable: rule-based parser on the raw text
+        await submit(u); // thinker unreachable: rule-based parser on the raw text
+        remember();
+        return;
       }
-      if (r.unclear || unspokenNumbers(r.canonical, u.transcript).length) {
+      const reply = r.reply && checkReply(r.reply, { filled: values, transcript: u.transcript, phase: phaseBeforeParsing.current, lang: s.lang }).ok ? r.reply : null;
+
+      if (r.unclear || !r.commands) {
         setUnderstood('');
-        return submit({ ...u, confidence: Math.min(u.confidence, 0.5) }); // ask again
+        if (reply) await speakReply(reply); // the thinker answers or asks for the missing part
+        else if (r.unclear) await submit({ ...u, confidence: Math.min(u.confidence, 0.5) }); // "say that again"
+        remember();
+        return;
       }
-      setUnderstood(r.canonical);
-      return submit({ ...u, transcript: r.canonical, confidence: Math.max(u.confidence, 0.9) });
+      if (unspokenNumbers(r.commands, u.transcript).length) {
+        setUnderstood('');
+        await submit({ ...u, confidence: Math.min(u.confidence, 0.5) }); // a number nobody said: ask again
+        remember();
+        return;
+      }
+      setUnderstood(r.commands);
+      lastSpoke.current = false;
+      await submit({ ...u, transcript: r.commands, confidence: Math.max(u.confidence, 0.9) });
+      if (!lastSpoke.current && reply) await speakReply(reply);
+      remember();
     },
-    [submit],
+    [submit, speakReply],
   );
 
   const onFailure = useCallback((kind: RecFailure, detail?: string) => {
@@ -389,6 +435,9 @@ export function useGaj() {
     (withMic = true) =>
       enqueue(async () => {
         await refreshHealth();
+        setHeard('');
+        setUnderstood('');
+        turns.current = [];
         const partial = await store.getDraft();
         const step = begin(sessionRef.current, partial);
         phaseBeforeParsing.current = step.state.phase;

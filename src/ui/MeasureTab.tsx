@@ -130,6 +130,8 @@ function Active({ gaj, demoId, onStop }: { gaj: Gaj; demoId: string | null; onSt
         </Card>
       )}
 
+      {!name && !garment && <TryHint lang={lang} />}
+
       <Card className="bg-surface">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr(lang, 'Suna', 'Kelisitu', 'Heard')}</p>
         <p className={`mt-0.5 text-lg ${gaj.interim ? 'text-muted' : ''}`}>{gaj.interim || gaj.heard || s.lastHeard || '…'}</p>
@@ -147,7 +149,7 @@ function Active({ gaj, demoId, onStop }: { gaj: Gaj; demoId: string | null; onSt
         </div>
         {fields.length === 0 ? (
           <p className="pt-3 text-sm text-muted">
-            {tr(lang, 'Boliye: "Sunita didi, blouse"', 'Heli: "Sunita akka, ravike"', 'Say: "Sunita, blouse"')}
+            {tr(lang, 'Naam aur naap yahan bharenge.', 'Hesaru mattu alate illi tumbuttade.', 'The name and measurements fill in here.')}
           </p>
         ) : (
           <dl className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-3">
@@ -210,6 +212,30 @@ function Active({ gaj, demoId, onStop }: { gaj: Gaj; demoId: string | null; onSt
       )}
 
       <TypedBox gaj={gaj} />
+    </div>
+  );
+}
+
+/** An example of what to say: clearly marked, never mistaken for data. */
+function TryHint({ lang }: { lang: Gaj['lang'] }) {
+  const lines =
+    lang === 'kn-IN'
+      ? ['Sunita akka, ravike', 'uddha hadinaidu, ede moovattaaru kaalu', 'aaytu']
+      : lang === 'hi-IN'
+        ? ['Sunita didi, blouse', 'lambai pandrah, chhaati sawa chhattis', 'ho gaya']
+        : ['Sunita, blouse', 'length fifteen, chest thirty six and a quarter', 'done'];
+  return (
+    <div className="rounded-lg border border-dashed border-accent/50 bg-accent/5 px-4 py-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-accent">
+        {tr(lang, 'Udaharan: aise boliye', 'Udaaharane: heege heli', 'Example: try saying')}
+      </p>
+      <ol className="mt-1 space-y-0.5 text-sm">
+        {lines.map((l, i) => (
+          <li key={l}>
+            <span className="text-muted">{i + 1}. </span>“{l}”
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

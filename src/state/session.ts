@@ -9,7 +9,7 @@
  * through this same function, so demo mode exercises the real pipeline.
  */
 import { normalizeWord, readQuantity, tokenize, type Token } from '../domain/numbers';
-import { LOW_CONFIDENCE_THRESHOLD, parseUtterance } from '../domain/parser';
+import { LOW_CONFIDENCE_THRESHOLD, isFillerWord, parseUtterance } from '../domain/parser';
 import { GENERIC_SCHEMA, getSchema } from '../domain/schemas';
 import type {
   FieldSpec,
@@ -335,15 +335,45 @@ function capture(run: Run, text: string): void {
   // a stray "haan"/"nahi" while listening changes nothing
   if (C.isYes(toks) || C.isNo(toks)) return;
 
-  // ---- the customer's name, when asked for ---------------------------------
-  if (st.awaiting === 'name' && restWords().length) {
-    const probe = parseUtterance(restText(), schemaOf(st.draft), 1);
-    if (!Object.keys(probe.values).length && !probe.issues.some((i) => i.kind !== 'unknown_term')) {
+  // ---- a note on its own (agent form: "note sleeve till elbow") -------------
+  const noteCmd = /^note\s+(.+)$/i.exec(restText().trim());
+  if (noteCmd) {
+    run.ensureDraft().notes.push(noteCmd[1]!.trim());
+    run.persist();
+    return;
+  }
+
+  // ---- the customer's name on its own ---------------------------------------
+  // Asked for ("Hesaru heli"), or the first thing said before any garment or
+  // measurement ("Lakshmi akka"), or the agent's form "customer Lakshmi Akka".
+  const customerCmd = /^customer\s+(.+)$/i.exec(restText().trim());
+  if (customerCmd || restWords().length) {
+    const probe = customerCmd ? null : parseUtterance(restText(), schemaOf(st.draft), 1);
+    const justWords =
+      !!probe &&
+      !probe.garment &&
+      !Object.keys(probe.values).length &&
+      !probe.issues.some((i) => i.kind !== 'unknown_term') &&
+      !restWords().some((t) => /^\d/.test(t.norm)) &&
+      restWords().some((t) => !isFillerWord(t));
+    const atStart = !st.draft?.customerName && !st.draft?.garment && !Object.keys(st.draft?.values ?? {}).length;
+    if (customerCmd || (justWords && (st.awaiting === 'name' || (atStart && restWords().length <= 4)))) {
+      const name = customerCmd
+        ? titleCase(customerCmd[1]!.trim())
+        : titleCase(
+            restWords()
+              .filter((t, i, all) => !(i === all.length - 1 && /^(ka|ki|ke|avara)$/.test(t.norm)))
+              .map((t) => t.orig)
+              .join(' '),
+          );
       const d = run.ensureDraft();
-      d.customerName = titleCase(probe.customerName ?? restText().replace(/[,.]/g, '').trim());
+      d.customerName = name;
       st.awaiting = null;
+      st.phase = 'LISTENING';
       run.persist();
-      return readback(run);
+      if (!d.garment) return run.say(prompts.askGarmentFor(run.lang, name));
+      if (Object.keys(d.values).length) return readback(run);
+      return run.say(prompts.opener(run.lang, name, d.garment));
     }
   }
 
@@ -477,7 +507,16 @@ function capture(run: Run, text: string): void {
     st.pending = null;
     st.phase = 'LISTENING';
     if (done) readback(run);
-    else if (opened && keys.length === 0) run.say(prompts.opener(run.lang, d.customerName, d.garment));
+    else if (opened && keys.length === 0) {
+      if (d.garment && !d.customerName) {
+        st.awaiting = 'name';
+        run.say(prompts.askNameFor(run.lang, d.garment));
+      } else if (d.customerName && !d.garment) {
+        run.say(prompts.askGarmentFor(run.lang, d.customerName));
+      } else {
+        run.say(prompts.opener(run.lang, d.customerName, d.garment));
+      }
+    }
   }
   if (anything) run.persist();
 }
@@ -503,7 +542,8 @@ function readback(run: Run): void {
     return;
   }
   st.phase = 'READBACK';
-  run.say(prompts.readback(run.lang, d.garment, d.values));
+  const empty = schemaOf(d).fields.filter((f) => !f.required && d.values[f.key] === undefined);
+  run.say(prompts.readback(run.lang, d.garment, d.values, empty));
 }
 
 function save(run: Run): void {

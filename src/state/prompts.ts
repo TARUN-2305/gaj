@@ -226,14 +226,35 @@ export const prompts = {
       en: P("Say the customer's name."),
     }),
 
-  readback: (lang: Lang, garment: string, values: Record<string, number>) => {
+  /** The set read back; optional fields not taken are named, so nothing is silently skipped. */
+  readback: (lang: Lang, garment: string, values: Record<string, number>, empty: FieldSpec[] = []) => {
     const l = fieldList(getSchema(garment)!, values, lang);
+    const eT = empty.map((f) => labelText(f, lang)).join(', ');
+    const eS = empty.map((f) => labelSpeech(f, lang)).join(', ');
     return pick(lang, {
-      hi: P(`${l.text}. Theek hai?`, `${l.speech}। ठीक है?`),
-      kn: P(`${l.text}. Sari ideya?`, `${l.speech}. ಸರಿ ಇದೆಯಾ?`),
-      en: P(`${l.text}. Is that right?`),
+      hi: P(`${l.text}.${eT ? ` ${eT} khaali.` : ''} Theek hai?`, `${l.speech}।${eS ? ` ${eS} खाली।` : ''} ठीक है?`),
+      kn: P(`${l.text}.${eT ? ` ${eT} kaali.` : ''} Sari ideya?`, `${l.speech}.${eS ? ` ${eS} ಖಾಲಿ.` : ''} ಸರಿ ಇದೆಯಾ?`),
+      en: P(`${l.text}.${eT ? ` No ${eT.toLowerCase()}.` : ''} Is that right?`),
     });
   },
+
+  /** Garment heard but no name yet. */
+  askNameFor: (lang: Lang, garment: string) => {
+    const g = getSchema(garment);
+    return pick(lang, {
+      hi: P(`${cap(garmentText(g, lang))}. Kiska hai? Naam boliye.`, `${garmentSpeech(g, lang)}। किसका है? नाम बोलिए।`),
+      kn: P(`${cap(garmentText(g, lang))}. Yaaradu? Hesaru heli.`, `${garmentSpeech(g, lang)}. ಯಾರದು? ಹೆಸರು ಹೇಳಿ.`),
+      en: P(`${cap(garmentText(g, lang))}. Whose is it?`),
+    });
+  },
+
+  /** Name heard but no garment yet. */
+  askGarmentFor: (lang: Lang, name: string) =>
+    pick(lang, {
+      hi: P(`${name}. Kaunsa kapda — blouse, shirt ya pant?`, `${name}। कौन सा कपड़ा — ब्लाउज, शर्ट या पैंट?`),
+      kn: P(`${name}. Yaava batte — ravike, shirt athava pant?`, `${name}. ಯಾವ ಬಟ್ಟೆ — ರವಿಕೆ, ಶರ್ಟ್ ಅಥವಾ ಪ್ಯಾಂಟ್?`),
+      en: P(`${name}. Which garment — blouse, shirt or trouser?`),
+    }),
 
   patched: (lang: Lang, f: FieldSpec, v: number) =>
     pick(lang, {

@@ -68,7 +68,7 @@ describe('hands-free capture cycle (demo mode, no taps after the first)', () => 
     h.say(lines[5]!); // ho gaya
     expect(h.state.phase).toBe('READBACK');
     expect(h.spoken.at(-1)).toBe(
-      'Lambai pandrah, Chhaati chhattis, Kamar tees, Bazu sawa teen, Gala saat. Theek hai?',
+      'Lambai pandrah, Chhaati chhattis, Kamar tees, Bazu sawa teen, Gala saat. Armhole khaali. Theek hai?',
     );
 
     h.say(lines[6]!); // kamar galat, battees
@@ -97,7 +97,7 @@ describe('hands-free capture cycle (demo mode, no taps after the first)', () => 
       'Hesaru mattu batte heli.',
       'Lakshmi Akka, ravike. Heli.',
       'Ede embattaaru inch-a? Matte heli.',
-      'Uddha hadinaidu, Ede moovattaaru kaalu, Sonta moovattu, Tolu hanneradu, Kuttige elu. Sari ideya?',
+      'Uddha hadinaidu, Ede moovattaaru kaalu, Sonta moovattu, Tolu hanneradu, Kuttige elu. Armhole kaali. Sari ideya?',
       'Sonta moovatteradu. Sari ideya?',
       'Save aaytu.',
     ]);
@@ -301,5 +301,42 @@ describe('on-screen prompt', () => {
     expect(s.prompt?.text).toBe('Chhaati chhiyaasi inch? Phir boliye.');
     say('chhaati chhattis');
     expect(s.prompt).toBeNull();
+  });
+});
+
+describe('one thing at a time: name first, garment later (and the reverse)', () => {
+  const run = (lang: 'kn-IN' | 'hi-IN', lines: string[]) => {
+    let s = begin(initialState(lang), null).state;
+    const ctx: Ctx = { now: 0, newId: () => 'x', records: [] };
+    const said: string[] = [];
+    for (const t of lines) {
+      const r = handle(s, { transcript: t, confidence: 0.9, tier: 1 }, ctx);
+      s = r.state;
+      r.effects.forEach((e) => e.type === 'say' && said.push(e.prompt.text));
+    }
+    return { s, said };
+  };
+
+  it('name alone → asks which garment → then listens', () => {
+    const { s, said } = run('kn-IN', ['Lakshmi akka', 'ravike']);
+    expect(said).toEqual(['Lakshmi Akka. Yaava batte — ravike, shirt athava pant?', 'Lakshmi Akka, ravike. Heli.']);
+    expect(s.draft).toMatchObject({ customerName: 'Lakshmi Akka', garment: 'blouse' });
+  });
+
+  it('garment alone → asks whose → then listens', () => {
+    const { s, said } = run('kn-IN', ['ravike', 'Geeta akka']);
+    expect(said).toEqual(['Ravike. Yaaradu? Hesaru heli.', 'Geeta Akka, ravike. Heli.']);
+    expect(s.draft).toMatchObject({ customerName: 'Geeta Akka', garment: 'blouse' });
+  });
+
+  it("the agent's forms: 'customer X' and 'note …'", () => {
+    const { s, said } = run('hi-IN', ['customer Meera Didi', 'blouse', 'note sleeve till elbow']);
+    expect(said[0]).toBe('Meera Didi. Kaunsa kapda — blouse, shirt ya pant?');
+    expect(s.draft).toMatchObject({ customerName: 'Meera Didi', garment: 'blouse', notes: ['sleeve till elbow'] });
+  });
+
+  it('read-back names the empty optional fields', () => {
+    const { said } = run('kn-IN', ['Lakshmi akka, ravike', 'uddha hadinaidu ede moovattaaru sonta moovattu aaytu']);
+    expect(said.at(-1)).toBe('Uddha hadinaidu, Ede moovattaaru, Sonta moovattu. Tolu, Kuttige, Armhole kaali. Sari ideya?');
   });
 });

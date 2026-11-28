@@ -17,7 +17,7 @@ export const LOW_CONFIDENCE_THRESHOLD = 0.7;
 /** Connective words that carry no information on their own. */
 const FILLER = new Set(
   [
-    'ka', 'ki', 'ke', 'hai', 'hain', 'is', 'the', 'of', 'um', 'uh', 'hmm', 'ok', 'okay',
+    'ka', 'ki', 'ke', 'hai', 'hain', 'is', 'the', 'of', 'um', 'umm', 'uh', 'hmm', 'ah', 'ok', 'okay',
     'aur', 'and', 'toh', 'to', 'naap', 'naa', 'वाला', 'का', 'की', 'के', 'है', 'हैं',
     'और', 'तो', 'नाप',
     // Kannada: and, is, measurement, their
@@ -152,6 +152,8 @@ function fuzzyAt(tokens: Token[], i: number, index: AliasEntry[]): { key: string
 }
 
 const isFiller = (t: Token) => FILLER.has(t.norm) || INCH_WORDS.has(t.norm) || CM_WORDS.has(t.norm);
+/** A word that carries no content on its own ("um", "ka", "inch"). */
+export const isFillerWord = isFiller;
 const isDigitToken = (t: Token) => /^\d/.test(t.norm);
 const titleCase = (w: string) =>
   /^[a-z]/i.test(w) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w;
