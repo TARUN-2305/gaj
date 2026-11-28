@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 
 import httpx
 
@@ -61,12 +62,15 @@ def transcribe(wav: bytes, lang: str) -> tuple[str, float]:
         headers={"api-subscription-key": key},
         files={"file": ("utterance.wav", wav, "audio/wav")},
         data={"model": STT_MODEL, "mode": "transcribe", "language_code": lang},
-        timeout=20,
+        timeout=8,
     )
     _check(r)
     d = r.json()
     prob = d.get("language_probability")
-    return (d.get("transcript") or "").strip(), float(prob) if isinstance(prob, (int, float)) else 0.9
+    # Sarvam punctuates ("ಎದೆ 36, ಕಾಲು.") where the tailor did not pause; a comma
+    # between a number and its fraction word would split "36¼" in two.
+    text = re.sub(r"[,.;:!?।|]+", " ", d.get("transcript") or "")
+    return " ".join(text.split()), float(prob) if isinstance(prob, (int, float)) else 0.9
 
 
 def synthesize(text: str, lang: str) -> bytes:
@@ -84,7 +88,7 @@ def synthesize(text: str, lang: str) -> bytes:
             "speech_sample_rate": 22050,
             "output_audio_codec": "wav",
         },
-        timeout=20,
+        timeout=8,
     )
     _check(r)
     return base64.b64decode(r.json()["audios"][0])

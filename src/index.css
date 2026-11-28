@@ -2,61 +2,55 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens in OKLCH. Every colour has one job; see DESIGN.md. */
 :root {
-  --paper: 98.5% 0.004 250;
-  --surface: 95% 0.008 250;
-  --line: 86% 0.012 250;
-  --ink: 24% 0.04 262;
-  --muted: 46% 0.03 260;
-  --tape: 84% 0.155 88;
-  --tape-ink: 24% 0.04 262;
-  --mark: 92% 0.1 95;
-  --alert: 53% 0.19 32;
-  --ok: 48% 0.12 155;
+  --paper: 99% 0.002 250;
+  --surface: 96.5% 0.005 260;
+  --line: 91% 0.008 260;
+  --ink: 22% 0.02 265;
+  --muted: 50% 0.02 260;
+  --accent: 51% 0.2 275;
+  --on-accent: 99% 0 0;
+  --mark: 95% 0.07 95;
+  --alert: 55% 0.2 27;
+  --ok: 52% 0.13 155;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: 19% 0.02 262;
-    --surface: 24% 0.022 262;
-    --line: 36% 0.02 262;
-    --ink: 95% 0.008 250;
-    --muted: 76% 0.015 255;
-    --mark: 42% 0.09 90;
-    --alert: 74% 0.15 38;
-    --ok: 78% 0.13 155;
+    --paper: 18% 0.015 265;
+    --surface: 23% 0.018 265;
+    --line: 32% 0.018 265;
+    --ink: 95% 0.005 260;
+    --muted: 72% 0.015 260;
+    --accent: 70% 0.15 275;
+    --on-accent: 18% 0.015 265;
+    --mark: 40% 0.07 95;
+    --alert: 70% 0.17 30;
+    --ok: 74% 0.14 155;
     color-scheme: dark;
   }
 }
 
 html {
-  font-size: 20px; /* body minimum: the tailor is at arm's length */
+  font-size: 16px;
 }
 
 body {
   @apply bg-paper font-body text-base text-ink antialiased;
-  min-width: 360px;
-  font-optical-sizing: auto;
+  min-width: 320px;
 }
 
 h1,
 h2,
 h3 {
-  @apply font-display font-semibold;
+  @apply font-semibold;
   text-wrap: balance;
 }
 
-p,
-li,
-dd {
-  text-wrap: pretty;
-}
-
 :focus-visible {
-  outline: 3px solid oklch(var(--ink));
-  outline-offset: 3px;
+  outline: 2px solid oklch(var(--accent));
+  outline-offset: 2px;
 }
 
 .num {
@@ -68,18 +62,4 @@ details > summary {
 }
 details > summary::-webkit-details-marker {
   display: none;
-}
-
-@keyframes listening {
-  50% {
-    opacity: 0.35;
-  }
-}
-.listening-dot {
-  animation: listening 1.6s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .listening-dot {
-    animation: none;
-  }
 }

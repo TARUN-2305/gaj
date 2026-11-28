@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MeasurementRecord, Order, Tier } from '../domain/types';
+import { callAgent, unspokenNumbers } from '../speech/agentClient';
 import { MicCapture } from '../speech/capture';
 import { enableOnDevice, Recognizer, requestMic, speechApi, type RecFailure } from '../speech/recognizer';
 import { fetchHealth, playAudio, serverAsr, serverTts, stopAudio, type Health } from '../speech/serverSpeech';
@@ -94,6 +95,9 @@ export function useGaj() {
   const recordsRef = useRef<MeasurementRecord[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [interim, setInterim] = useState('');
+  /** raw recogniser text, and the agent's reading of it */
+  const [heard, setHeard] = useState('');
+  const [understood, setUnderstood] = useState('');
   const [speaking, setSpeaking] = useState(false);
   const [typedOpen, setTypedOpen] = useState(false);
   const [speaker, setSpeaker] = useState<SpeakerStatus>({ ttsUnavailable: false, fallback: false });
@@ -251,6 +255,43 @@ export function useGaj() {
     [commit, enqueue, runEffects],
   );
 
+  /**
+   * Real speech goes through the AI agent when one is configured: it rewrites
+   * the messy transcript into Gaj's command language. Its line is only used if
+   * every number in it was actually spoken; otherwise Gaj asks again.
+   */
+  const understandAndSubmit = useCallback(
+    async (u: Utterance) => {
+      setHeard(u.transcript);
+      const h = healthRef.current;
+      if (!h?.agent || h.agent.engine === 'none') {
+        setUnderstood('');
+        return submit(u);
+      }
+      const s = sessionRef.current;
+      setInterim('…');
+      const r = await callAgent(u.transcript, s.lang, {
+        phase: phaseBeforeParsing.current,
+        garment: s.draft?.garment,
+        customer: s.draft?.customerName,
+        asked: s.prompt?.text,
+        filled: s.draft ? Object.keys(s.draft.values) : [],
+      });
+      setInterim('');
+      if (!r) {
+        setUnderstood('');
+        return submit(u); // agent unreachable: rule-based parser on the raw text
+      }
+      if (r.unclear || unspokenNumbers(r.canonical, u.transcript).length) {
+        setUnderstood('');
+        return submit({ ...u, confidence: Math.min(u.confidence, 0.5) }); // ask again
+      }
+      setUnderstood(r.canonical);
+      return submit({ ...u, transcript: r.canonical, confidence: Math.max(u.confidence, 0.9) });
+    },
+    [submit],
+  );
+
   const onFailure = useCallback((kind: RecFailure, detail?: string) => {
     if (kind === 'language-not-supported' && detail === 'on-device') {
       setMic((m) => ({ ...m, onDevice: false, tier: 1, onDeviceMessage: 'On-device speech is not supported for this language. Using cloud speech.' }));
@@ -279,7 +320,7 @@ export function useGaj() {
           return;
         }
         setInterim('');
-        void submit({ transcript: e.transcript, confidence: e.confidence, tier: e.tier });
+        void understandAndSubmit({ transcript: e.transcript, confidence: e.confidence, tier: e.tier });
       },
       onFailure,
       onListening: (listening) => setMic((m) => ({ ...m, listening })),
@@ -291,7 +332,7 @@ export function useGaj() {
       label: rec.processLocally ? 'Browser speech · on-device' : 'Browser speech · cloud',
       tier: rec.processLocally ? 2 : 1,
     }));
-  }, [onFailure, submit]);
+  }, [onFailure, understandAndSubmit]);
 
   /** Server path: our own mic capture → speech service. Falls back on any failure. */
   const startServerCapture = useCallback(async (): Promise<boolean> => {
@@ -306,7 +347,7 @@ export function useGaj() {
             const r = await serverAsr(wav, lang);
             setInterim('');
             if (r.transcript) {
-              void submit({ transcript: r.transcript, confidence: r.confidence, tier: r.engine === 'sarvam' ? 1 : 2 });
+              void understandAndSubmit({ transcript: r.transcript, confidence: r.confidence, tier: r.engine === 'sarvam' ? 1 : 2 });
             }
           } catch {
             // service gone or model not ready: switch to browser speech mid-session
@@ -332,7 +373,7 @@ export function useGaj() {
       tier: h?.asr?.[lang]?.engine === 'sarvam' ? 1 : 2,
     }));
     return true;
-  }, [onFailure, startBrowserRecognition, submit]);
+  }, [onFailure, startBrowserRecognition, understandAndSubmit]);
 
   const startMic = useCallback(async () => {
     const h = await refreshHealth();
@@ -380,9 +421,9 @@ export function useGaj() {
   const submitTyped = useCallback(
     async (transcript: string) => {
       if (sessionRef.current.phase === 'IDLE') await startSession(false);
-      await submit({ transcript, confidence: 1, tier: 3 });
+      await understandAndSubmit({ transcript, confidence: 1, tier: 3 });
     },
-    [startSession, submit],
+    [startSession, understandAndSubmit],
   );
 
   const setLang = useCallback(
@@ -450,6 +491,8 @@ export function useGaj() {
     records,
     orders,
     interim,
+    heard,
+    understood,
     speaking,
     speaker,
     mic,

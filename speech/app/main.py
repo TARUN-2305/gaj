@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import local_engines, sarvam
+from . import agent, local_engines, sarvam
 from .audio import TARGET_RATE, decode_wav, resample, rms
 from .models import PACKS, pack_for, start_background_download
 
@@ -85,6 +85,8 @@ def health() -> dict:
             "key": "set" if sarvam.api_key() else "not set",
             "problem": sarvam.last_problem,
         },
+        "agent": {"engine": f"sarvam {agent.MODEL}" if _use_sarvam() else "none",
+                  "note": "" if _use_sarvam() else "AI agent: key not set"},
         "asr": {lang: _engine_status("asr", lang) for lang in LANGS},
         "tts": {lang: _engine_status("tts", lang) for lang in LANGS},
         "packs": [
@@ -122,6 +124,26 @@ async def asr(request: Request, lang: str = "kn-IN") -> JSONResponse:
     text, conf = local_engines.transcribe(pack_for("asr", lang), samples)
     return JSONResponse({"transcript": text, "confidence": conf, "engine": "local",
                          "ms": int((time.perf_counter() - t0) * 1000)})
+
+
+class AgentIn(BaseModel):
+    transcript: str
+    lang: str = "kn-IN"
+    context: dict = {}
+
+
+@app.post("/api/agent")
+def agent_endpoint(body: AgentIn) -> JSONResponse:
+    """Messy transcript → one canonical command line. 503 when no key, so the
+    app uses the transcript directly with its rule-based parser."""
+    if not _use_sarvam():
+        raise HTTPException(503, "AI agent: key not set")
+    t0 = time.perf_counter()
+    try:
+        out = agent.understand(body.transcript[:500], body.lang, body.context)
+    except Exception as e:
+        raise HTTPException(502, f"agent failed: {e}"[:200]) from e
+    return JSONResponse({**out, "engine": f"sarvam {agent.MODEL}", "ms": int((time.perf_counter() - t0) * 1000)})
 
 
 class TtsIn(BaseModel):

@@ -4,17 +4,14 @@ import type { Lang } from '../state/prompts';
 import { downloadNote, type MicInfo } from '../state/useGaj';
 
 const PROBLEM: Record<string, string> = {
-  'no-api': 'No speech service and no browser speech here. Type, or use a demo.',
-  'not-allowed': 'Microphone is blocked. Allow it in the address bar, or type.',
-  network: 'Speech service unreachable. Type, or use a demo.',
-  'audio-capture': 'No microphone found. Type, or use a demo.',
-  'language-not-supported': 'This browser cannot recognise this language. Type, or use a demo.',
+  'no-api': 'No speech engine available. Type below, or use a demo.',
+  'not-allowed': 'Microphone is blocked. Allow it from the address bar.',
+  network: 'Speech service unreachable. Type below, or use a demo.',
+  'audio-capture': 'No microphone found.',
+  'language-not-supported': 'This browser cannot recognise this language.',
 };
 
-/**
- * Which engine listens, which voice speaks, and anything still downloading.
- * Problems become a sentence in the alert colour, never just a colour.
- */
+/** A compact status chip line: what listens, what understands, what speaks. */
 export default function TierBadge({
   mic,
   speaker,
@@ -26,33 +23,23 @@ export default function TierBadge({
   health?: Health | null;
   lang?: Lang;
 }) {
-  const voice = speaker.ttsUnavailable
-    ? 'no voice available, text only'
-    : speaker.voiceName
-      ? `${speaker.voiceName}${speaker.fallback ? ' (romanised)' : ''}`
-      : null;
   const note = lang ? downloadNote(health ?? null, lang) : null;
-  const sarvamProblem = health?.sarvam?.problem;
+  const agentOn = health?.agent && health.agent.engine !== 'none';
+  const chip = 'rounded-full bg-surface px-2.5 py-1';
   return (
-    <div role="status" className="text-muted">
-      <p className="flex flex-wrap items-center gap-x-2">
-        <span className="font-semibold text-ink">Tier {mic.tier}</span>
-        <span>{mic.tier === 4 ? 'Demo input' : mic.label}</span>
-        {mic.listening && (
-          <span className="inline-flex items-center gap-1.5 text-ink">
-            <span
-              className="inline-block h-2.5 w-2.5 rounded-full bg-ink transition-transform duration-75"
-              style={{ transform: `scale(${1 + Math.min(1.6, mic.level * 20)})` }}
-              aria-hidden="true"
-            />
-            listening
-          </span>
-        )}
-      </p>
-      {voice && <p>Voice: {voice}</p>}
-      {note && <p>{note}. Browser speech is used until it is ready.</p>}
-      {sarvamProblem && <p className="font-semibold text-alert">{sarvamProblem}. Using open-source speech.</p>}
-      {mic.failure && <p className="mt-1 font-semibold text-alert">{PROBLEM[mic.failure]}</p>}
+    <div role="status" className="space-y-1.5 text-xs text-muted">
+      <div className="flex flex-wrap gap-1.5">
+        <span className={`${chip} inline-flex items-center gap-1.5 text-ink`}>
+          {mic.listening && <span className="h-2 w-2 rounded-full bg-ok" style={{ transform: `scale(${1 + Math.min(1.5, mic.level * 20)})` }} />}
+          {mic.tier === 4 ? 'Demo input' : mic.label}
+        </span>
+        <span className={chip}>{agentOn ? 'AI agent: Sarvam' : 'AI agent: key not set'}</span>
+        {speaker.voiceName && <span className={chip}>Voice: {speaker.voiceName}</span>}
+        {speaker.ttsUnavailable && <span className={chip}>No voice</span>}
+      </div>
+      {note && <p>{note}. Using browser speech until ready.</p>}
+      {health?.sarvam?.problem && <p className="text-alert">{health.sarvam.problem}. Using open-source speech.</p>}
+      {mic.failure && <p className="text-alert">{PROBLEM[mic.failure]}</p>}
     </div>
   );
 }

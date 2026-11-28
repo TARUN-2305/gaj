@@ -15,6 +15,7 @@ export interface LangStatus {
 export interface Health {
   ok: boolean;
   sarvam: { key: 'set' | 'not set'; problem: string };
+  agent?: { engine: string; note: string };
   asr: Record<Lang, LangStatus>;
   tts: Record<Lang, LangStatus>;
 }

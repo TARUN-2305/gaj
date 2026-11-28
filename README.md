@@ -115,6 +115,28 @@ Kannada (ಎದೆ *ede*, ಸೊಂಟ *sonta*, ಉದ್ದ *uddha*, ತೋಳ�
 ರವಿಕೆ *ravike*, ಅಂಗಿ *angi*), Hindi, English, and as a kn-IN recogniser writes English words in
 Kannada script (ಚೆಸ್ಟ್, ವೇಸ್ಟ್, ಸ್ಲೀವ್).
 
+## The AI agent (optional, Sarvam)
+
+With `SARVAM_API_KEY` set, every spoken or typed phrase goes through an agent
+(`sarvam-105b-conversations`, ~0.5 s) after speech recognition. It rewrites what the recogniser
+heard, which may be misheard, glued or mixed-language, into one line of Gaj's command language:
+
+| Heard | Agent's line |
+|---|---|
+| ಲಕ್ಷ್ಮಿ ಅಕ್ಕ ಅಡಿಕೆ (ravike misheard) | `Lakshmi Akka, blouse` |
+| ಉದ್ದ 15 ಎದೆ 36, ಕಾಲು | `length 15, chest 36.25` |
+| ಸೊಂಟ ತಪ್ಪಾಯ್ತು ಮೂವತ್ತೆರಡು ಮಾಡಿ | `waist wrong 32` |
+| कमर गलत है बत्तीस कर दो | `waist wrong 32` |
+| ಎರಡು ರವಿಕೆ ಟ್ರಯಲ್ ಬುಧವಾರ ಡೆಲಿವರಿ ಮುಂದಿನ ಶನಿವಾರ | `2 blouse trial wednesday delivery next saturday` |
+
+The agent decides nothing on its own. Its line runs through the same deterministic state
+machine (range checks, one question at a time, read-back and "haan" before saving), and the app
+rejects the line if it contains any number that was not actually spoken in the transcript
+(`src/speech/agentClient.ts`, tested). An unclear phrase makes Gaj ask again. Without a key the
+agent is off ("AI agent: key not set") and the rule-based parser reads the transcript directly.
+
+Live check with a key: `docker compose exec speech python agenttest.py`.
+
 ## The four-tier input ladder
 
 | Tier | Input | When |
@@ -183,7 +205,7 @@ by default).
 npx vitest run
 ```
 
-**256 tests passing**, including:
+**271 tests passing**, including:
 
 - **122-case parser fixture table** (`src/domain/parser.test.ts`) — Hinglish, Devanagari,
   English, mixed script, every fraction form at least twice, out-of-range, centimetres,
@@ -217,10 +239,10 @@ src/state    session state machine, prompts, commands, retrieval, orders, Dexie 
 src/ui       Home, Session, Customer list (+PIN), Record detail, tier badge
 ```
 
-## Design
+## Interface
 
-The UI follows the [Impeccable](https://impeccable.style) design rules; the context lives in
-[PRODUCT.md](PRODUCT.md) and the system in [DESIGN.md](DESIGN.md). In short: a ruled naap-book
-page instead of cards, one accent taken from the measuring tape, OKLCH colour tokens that pass
-WCAG AA in light and dark (light by default, for daylight), and self-hosted Baloo 2 / Baloo Tamma 2
-with Hind / Hind Mysuru, so Latin, Devanagari and Kannada read as one family, even offline.
+A standard mobile layout with four tabs: **Measure** (start, live sheet, what was heard and
+understood), **Customers** (search, record detail, read aloud, delete), **Orders** (today,
+upcoming, past) and **Settings** (language, which speech/AI engines are active, Sarvam key
+status, PIN, export, erase). 16px text, light by default, dark follows the system. Fonts are
+self-hosted Hind / Hind Mysuru so Latin, Devanagari and Kannada render offline.

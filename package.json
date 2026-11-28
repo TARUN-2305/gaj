@@ -10,8 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource/baloo-2": "5.3.0",
-    "@fontsource/baloo-tamma-2": "5.3.0",
     "@fontsource/hind": "5.3.0",
     "@fontsource/hind-mysuru": "5.3.0",
     "dexie": "4.0.10",

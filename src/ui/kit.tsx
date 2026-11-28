@@ -6,8 +6,6 @@ export function tr(lang: Lang, hi: string, kn: string, en: string): string {
   return lang === 'hi-IN' ? hi : lang === 'kn-IN' ? kn : en;
 }
 
-// ---- icons: stroke 2 on a 24px grid, always next to a word -----------------
-
 const PATHS = {
   mic: (
     <>
@@ -17,14 +15,17 @@ const PATHS = {
   ),
   stop: <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />,
   speaker: <path d="M11 5 6.5 9H3v6h3.5l4.5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />,
-  book: <path d="M5 19.5V5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2 2 2 0 0 0 2 2h12M9 7h6" />,
+  users: <path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.65a3.5 3.5 0 0 1 0 6.7" />,
+  calendar: <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />,
+  settings: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />,
   back: <path d="M19 12H5M11 18l-6-6 6-6" />,
   play: <path d="M8 5v14l11-7z" />,
   keyboard: <path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8" />,
   trash: <path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
-  lock: <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />,
+  search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />,
+  chevron: <path d="m9 6 6 6-6 6" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -39,23 +40,20 @@ export function Icon({ name, className = '' }: { name: IconName; className?: str
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={`inline-block h-[1.1em] w-[1.1em] shrink-0 ${className}`}
+      className={`inline-block h-[1.15em] w-[1.15em] shrink-0 ${className}`}
     >
       {PATHS[name]}
     </svg>
   );
 }
 
-// ---- buttons ----------------------------------------------------------------
-
 type Variant = 'primary' | 'secondary' | 'danger' | 'quiet';
 
 const VARIANTS: Record<Variant, string> = {
-  // the one primary action: tape yellow, ink text
-  primary: 'bg-tape text-tape-ink font-semibold hover:bg-tape/90',
-  secondary: 'bg-surface text-ink border border-muted/50 hover:border-ink',
-  danger: 'bg-paper text-alert border-2 border-alert font-semibold hover:bg-alert hover:text-paper',
-  quiet: 'bg-transparent text-ink underline decoration-line decoration-2 underline-offset-[6px] hover:decoration-ink',
+  primary: 'bg-accent text-on-accent font-semibold hover:bg-accent/90',
+  secondary: 'bg-paper text-ink border border-line hover:bg-surface',
+  danger: 'bg-paper text-alert border border-alert/40 hover:bg-alert/10',
+  quiet: 'bg-transparent text-accent hover:bg-surface',
 };
 
 export function Button({
@@ -64,11 +62,11 @@ export function Button({
   className = '',
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: IconName; children: ReactNode }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; icon?: IconName; children?: ReactNode }) {
   return (
     <button
       type="button"
-      className={`inline-flex min-h-tap min-w-tap items-center gap-2 rounded px-4 py-2 text-left transition-colors duration-150 disabled:opacity-40 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-tap items-center justify-center gap-2 rounded px-4 py-2 text-sm transition-colors duration-150 disabled:opacity-40 ${VARIANTS[variant]} ${className}`}
       {...rest}
     >
       {icon && <Icon name={icon} />}
@@ -77,32 +75,46 @@ export function Button({
   );
 }
 
-/** A section: heading sits closer to its content than to the previous section. */
-export function Section({ title, children, className = '' }: { title: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section className={`mt-10 ${className}`}>
-      <h2 className="mb-3 text-xl">{title}</h2>
-      {children}
-    </section>
+export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-lg border border-line bg-paper p-4 ${className}`}>{children}</section>;
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-muted">{children}</h2>;
+}
+
+/** A tappable list row. */
+export function Row({ title, sub, right, onClick }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{title}</span>
+        {sub && <span className="block truncate text-sm text-muted">{sub}</span>}
+      </span>
+      {right && <span className="shrink-0 text-sm text-muted">{right}</span>}
+      {onClick && <Icon name="chevron" className="text-muted" />}
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} className="flex min-h-tap w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface">
+      {body}
+    </button>
+  ) : (
+    <div className="flex min-h-tap items-center gap-3 px-4 py-2.5">{body}</div>
   );
 }
 
-/** A ruled list, like a page of the naap book. */
-export function Ruled({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <ul className={`divide-y divide-line border-y border-line ${className}`}>{children}</ul>;
+export function List({ children }: { children: ReactNode }) {
+  return <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-paper">{children}</div>;
 }
 
-export function Screen({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
-  return <main className={`mx-auto w-full ${narrow ? 'max-w-sm' : 'max-w-xl'} px-4 pb-16 pt-5`}>{children}</main>;
-}
-
-export function TopBar({ title, onBack, backLabel }: { title: ReactNode; onBack: () => void; backLabel: string }) {
+export function BackBar({ title, onBack }: { title: ReactNode; onBack: () => void }) {
   return (
-    <header className="flex items-center gap-2">
-      <Button variant="quiet" icon="back" onClick={onBack} className="-ml-3 no-underline">
-        <span className="sr-only">{backLabel}</span>
-      </Button>
-      <h1 className="text-2xl">{title}</h1>
-    </header>
+    <div className="mb-3 flex items-center gap-1">
+      <button type="button" onClick={onBack} className="-ml-2 inline-flex min-h-tap min-w-tap items-center justify-center rounded text-accent hover:bg-surface" aria-label="Back">
+        <Icon name="back" />
+      </button>
+      <h1 className="truncate text-xl">{title}</h1>
+    </div>
   );
 }

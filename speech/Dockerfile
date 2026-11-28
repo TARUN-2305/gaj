@@ -10,7 +10,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY app ./app
-COPY selftest.py .
+COPY selftest.py agenttest.py ./
 
 EXPOSE 8000
 # Models (~750 MB, public, no token) download into /models on first start.
