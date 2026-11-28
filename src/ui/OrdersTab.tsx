@@ -19,7 +19,21 @@ export default function OrdersTab({ gaj }: { gaj: Gaj }) {
     [tr(lang, 'Ho chuke', 'Mugididdu', 'Past'), sorted.filter((o) => next(o) === Infinity)],
   ];
 
+  const memos = [...gaj.memos.filter((m) => !m.done)].sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+  const reminders =
+    memos.length === 0 ? null : (
+      <div>
+        <SectionTitle>{tr(lang, 'Yaad dilana', 'Nenapu', 'Reminders')}</SectionTitle>
+        <List>
+          {memos.map((m) => (
+            <Row key={m.id} title={m.text} right={m.due ? dateText(m.due) : tr(lang, 'kabhi bhi', 'yaavaga aadru', 'anytime')} />
+          ))}
+        </List>
+      </div>
+    );
+
   if (gaj.orders.length === 0) {
+    if (reminders) return reminders;
     return (
       <p className="py-8 text-center text-sm text-muted">
         {tr(
@@ -33,6 +47,7 @@ export default function OrdersTab({ gaj }: { gaj: Gaj }) {
   }
   return (
     <div>
+      {reminders}
       {groups.map(([title, list]) =>
         list.length === 0 ? null : (
           <div key={title}>

@@ -1,4 +1,4 @@
-import type { MeasurementRecord, Order } from '../domain/types';
+import type { MeasurementRecord, Memo, Order } from '../domain/types';
 
 const DAY = 86_400_000;
 
@@ -107,6 +107,21 @@ export function seedOrders(now: number): Order[] {
       quantity: 1,
       deliveryDate: t,
       createdAt: now - 4 * DAY,
+    },
+  ];
+}
+
+/** One reminder so the Orders tab shows what memos look like. */
+export function seedMemos(now: number): Memo[] {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return [
+    {
+      id: 'seed-memo-1',
+      text: 'Sunita Didi ge lining cloth tarisi',
+      due: today.getTime() + 2 * DAY,
+      done: false,
+      createdAt: now - DAY,
     },
   ];
 }

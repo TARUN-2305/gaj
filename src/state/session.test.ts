@@ -24,7 +24,7 @@ function harness(lang: Lang, records: MeasurementRecord[] = [], now = Date.UTC(2
       if (e.type === 'saveOrder') orders.push(e.order);
     }
   };
-  const start = (partial = null) => {
+  const start = (partial: Parameters<typeof begin>[1] = null) => {
     const r = begin(s, partial);
     s = r.state;
     apply(r.effects);
@@ -338,5 +338,35 @@ describe('one thing at a time: name first, garment later (and the reverse)', () 
   it('read-back names the empty optional fields', () => {
     const { said } = run('kn-IN', ['Lakshmi akka, ravike', 'uddha hadinaidu ede moovattaaru sonta moovattu aaytu']);
     expect(said.at(-1)).toBe('Uddha hadinaidu, Ede moovattaaru, Sonta moovattu. Tolu, Kuttige, Armhole kaali. Sari ideya?');
+  });
+});
+
+describe('resume question does not loop', () => {
+  const old = { id: 'old', customerName: 'Lakshmi Akka', garment: 'blouse', values: { length: 15 }, notes: [], rawPhrases: {}, createdAt: 0, tier: 4 as const };
+  it('same customer named: keeps the old draft and takes the new words', () => {
+    const g = harness('kn-IN');
+    g.start(old as never);
+    const s = g.say('Lakshmi akka, ravike');
+    expect(s.resume).toBeNull();
+    expect(s.draft?.values.length).toBe(15);
+  });
+  it('anything else: drops the old draft and carries on', () => {
+    const g = harness('kn-IN');
+    g.start(old as never);
+    const s = g.say('Geeta akka, ravike');
+    expect(s.resume).toBeNull();
+    expect(s.draft?.customerName).toMatch(/Geeta/i);
+    expect(s.draft?.values.length).toBeUndefined();
+    expect(g.effects.some((e) => e.type === 'clearDraft')).toBe(true);
+  });
+});
+
+describe('endsWithDone', () => {
+  it('spots a trailing done word only', async () => {
+    const { endsWithDone } = await import('./commands');
+    expect(endsWithDone('ಕುತ್ತಿಗೆ 6 5 ಆರ್ಮ್ ಹೋಲ್ 14 ಆಯಿತು')).toBe(true);
+    expect(endsWithDone('armhole 14, ho gaya')).toBe(true);
+    expect(endsWithDone('aaytu, ede 36')).toBe(false);
+    expect(endsWithDone('ede 36')).toBe(false);
   });
 });

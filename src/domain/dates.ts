@@ -3,7 +3,7 @@ import { normalizeWord, readQuantity, tokenize, type Token } from './numbers';
 /**
  * Spoken dates for orders, Hindi + Kannada + English:
  *   budhwar / ಬುಧವಾರ / wednesday     -> the next Wednesday after today
- *   agle shanivaar / mundina shanivaara / next saturday -> one week after that
+ *   agle shanivaar / mundina shanivaara / next saturday -> that day in next week (Mon–Sun)
  *   aaj / ivattu / today, kal / naale / tomorrow, parson / naadiddu
  *   "5 December", "December 5", "5 tareekh" / "5 ತಾರೀಖು"
  * Anything else -> null (the caller asks again; nothing is guessed).
@@ -62,7 +62,11 @@ export function parseSpokenDate(input: string | Token[], now: Date | number): nu
   const wd = WEEKDAYS.findIndex((s) => has(s));
   if (wd >= 0) {
     const diff = (wd - today.getDay() + 7) % 7 || 7;
-    return addDays(today, diff + (has(NEXT) ? 7 : 0)).getTime();
+    // "next Saturday" = the Saturday of next week (weeks run Monday to Sunday).
+    // Said on a Saturday, the coming Saturday already is next week's.
+    const daysLeftThisWeek = (7 - today.getDay()) % 7;
+    const bump = has(NEXT) && diff <= daysLeftThisWeek ? 7 : 0;
+    return addDays(today, diff + bump).getTime();
   }
   if (has(DAY_AFTER) || (has(TOMORROW) && has(AFTER))) return addDays(today, 2).getTime();
   if (has(TOMORROW)) return addDays(today, 1).getTime();

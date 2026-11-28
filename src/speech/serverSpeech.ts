@@ -16,6 +16,8 @@ export interface Health {
   ok: boolean;
   sarvam: { key: 'set' | 'not set'; problem: string };
   agent?: { engine: string; note: string };
+  /** the tool-calling agent (Groq); engine 'none' without a key */
+  jarvis?: { engine: string; problem: string };
   asr: Record<Lang, LangStatus>;
   tts: Record<Lang, LangStatus>;
 }

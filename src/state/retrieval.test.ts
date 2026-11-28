@@ -197,3 +197,15 @@ describe('spoken orders', () => {
     expect(h.orders).toHaveLength(0);
   });
 });
+
+describe('"next" said on the same weekday', () => {
+  it('Saturday 28 Nov: mundina shanivaara is 5 Dec, budhavaara is 2 Dec', async () => {
+    const { parseSpokenDate } = await import('../domain/dates');
+    const sat = new Date(2026, 10, 28, 11).getTime();
+    expect(new Date(parseSpokenDate('mundina shanivaara', sat)!).getDate()).toBe(5);
+    expect(new Date(parseSpokenDate('budhavaara', sat)!).getDate()).toBe(2);
+    // said on a Monday, next Saturday skips this week's
+    const mon = new Date(2026, 10, 23, 11).getTime();
+    expect(new Date(parseSpokenDate('next saturday', mon)!).getDate()).toBe(5);
+  });
+});

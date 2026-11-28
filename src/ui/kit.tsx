@@ -26,6 +26,8 @@ const PATHS = {
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />,
   chevron: <path d="m9 6 6 6-6 6" />,
+  refresh: <path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4" />,
+  bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

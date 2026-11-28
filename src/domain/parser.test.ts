@@ -1047,3 +1047,9 @@ describe('parseQuantity', () => {
     expect(NUMBER_WORD_COLLISIONS).toEqual([]);
   });
 });
+
+describe('split words are rejoined', () => {
+  it('"ರವಿ ಕೆ" is ravike', () => {
+    expect(parseUtterance('ಲಕ್ಷ್ಮಿ ಅಕ್ಕ ರವಿ ಕೆ', undefined, 0.9).garment).toBe('blouse');
+  });
+});

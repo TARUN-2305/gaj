@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from . import agent, local_engines, sarvam
+from . import agent, jarvis, local_engines, sarvam
 from .audio import TARGET_RATE, decode_wav, resample, rms
 from .models import PACKS, pack_for, start_background_download
 
@@ -87,6 +87,8 @@ def health() -> dict:
         },
         "agent": {"engine": f"sarvam {agent.MODEL}" if _use_sarvam() else "none",
                   "note": "" if _use_sarvam() else "AI agent: key not set"},
+        "jarvis": {"engine": f"groq {jarvis.MODEL}" if jarvis.available() else "none",
+                   "problem": jarvis.last_problem},
         "asr": {lang: _engine_status("asr", lang) for lang in LANGS},
         "tts": {lang: _engine_status("tts", lang) for lang in LANGS},
         "packs": [
@@ -144,6 +146,24 @@ def agent_endpoint(body: AgentIn) -> JSONResponse:
     except Exception as e:
         raise HTTPException(502, f"agent failed: {e}"[:200]) from e
     return JSONResponse({**out, "engine": f"sarvam {agent.MODEL}", "ms": int((time.perf_counter() - t0) * 1000)})
+
+
+class JarvisIn(BaseModel):
+    messages: list[dict]
+    lang: str = "kn-IN"
+
+
+@app.post("/api/jarvis")
+def jarvis_endpoint(body: JarvisIn) -> JSONResponse:
+    """One step of the tool-calling agent. The browser runs the tools."""
+    if not jarvis.available():
+        raise HTTPException(503, "Jarvis: Groq key not set")
+    t0 = time.perf_counter()
+    try:
+        msg = jarvis.step(body.messages[-40:], body.lang)
+    except Exception as e:
+        raise HTTPException(502, f"jarvis failed: {e}"[:300]) from e
+    return JSONResponse({"message": msg, "engine": f"groq {jarvis.MODEL}", "ms": int((time.perf_counter() - t0) * 1000)})
 
 
 class TtsIn(BaseModel):

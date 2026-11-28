@@ -103,7 +103,19 @@ const isKnownWord = (t: Token) => ALIAS_NORMS.has(t.norm) || FILLER.has(t.norm) 
  */
 export function splitGlued(tokens: Token[]): Token[] {
   const out: Token[] = [];
-  for (const t of tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    // ...and sometimes split them: "ರವಿ ಕೆ" for ರವಿಕೆ. Rejoin when the pair is
+    // a known word and the second half means nothing on its own.
+    const n = tokens[i + 1];
+    if (n && !t.sep && !n.sep && INDIC_RE.test(t.orig) && INDIC_RE.test(n.orig) && !isKnownWord(n)) {
+      const joined = tokenize(t.orig + n.orig).filter((x) => !x.sep);
+      if (joined.length === 1 && isKnownWord(joined[0]!)) {
+        out.push(joined[0]!);
+        i++;
+        continue;
+      }
+    }
     if (t.sep || !INDIC_RE.test(t.orig) || isKnownWord(t)) {
       out.push(t);
       continue;

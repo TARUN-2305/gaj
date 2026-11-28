@@ -2,8 +2,8 @@
  * Local-only storage (IndexedDB via Dexie). Nothing is ever sent anywhere.
  */
 import Dexie, { type Table } from 'dexie';
-import type { MeasurementRecord, Order } from '../domain/types';
-import { seedOrders, seedRecords } from './seed';
+import type { Memo, MeasurementRecord, Order } from '../domain/types';
+import { seedMemos, seedOrders, seedRecords } from './seed';
 import type { Draft } from './session';
 
 interface Meta {
@@ -16,6 +16,7 @@ class GajDB extends Dexie {
   orders!: Table<Order, string>;
   drafts!: Table<Draft, string>;
   meta!: Table<Meta, string>;
+  memos!: Table<Memo, string>;
 
   constructor() {
     super('gaj');
@@ -25,6 +26,8 @@ class GajDB extends Dexie {
       drafts: 'id',
       meta: 'key',
     });
+    // v2: shop memos and reminders (Jarvis)
+    this.version(2).stores({ memos: 'id, due, done, createdAt' });
   }
 }
 
@@ -33,9 +36,10 @@ export const db = new GajDB();
 export async function ensureSeeded(now = Date.now()): Promise<void> {
   const seeded = await db.meta.get('seeded');
   if (seeded) return;
-  await db.transaction('rw', db.records, db.orders, db.meta, async () => {
+  await db.transaction('rw', db.records, db.orders, db.memos, db.meta, async () => {
     await db.records.bulkPut(seedRecords(now));
     await db.orders.bulkPut(seedOrders(now));
+    await db.memos.bulkPut(seedMemos(now));
     await db.meta.put({ key: 'seeded', value: now });
   });
 }
@@ -74,6 +78,14 @@ export async function clearDraft(): Promise<void> {
   await db.drafts.clear();
 }
 
+export async function allMemos(): Promise<Memo[]> {
+  return db.memos.orderBy('createdAt').toArray();
+}
+
+export async function saveMemo(m: Memo): Promise<void> {
+  await db.memos.put(m);
+}
+
 // ---- export / wipe ----------------------------------------------------------
 
 export async function exportJson(): Promise<string> {
@@ -82,10 +94,17 @@ export async function exportJson(): Promise<string> {
 }
 
 export async function wipeAll(): Promise<void> {
-  await db.transaction('rw', [db.records, db.orders, db.drafts, db.meta], async () => {
-    await Promise.all([db.records.clear(), db.orders.clear(), db.drafts.clear(), db.meta.clear()]);
+  await db.transaction('rw', [db.records, db.orders, db.drafts, db.meta, db.memos], async () => {
+    await Promise.all([db.records.clear(), db.orders.clear(), db.drafts.clear(), db.meta.clear(), db.memos.clear()]);
     await db.meta.put({ key: 'seeded', value: -1 }); // don't re-seed after a wipe
   });
+}
+
+/** Back to the first-run sample data (for demos): everything else is erased. */
+export async function resetDemo(now = Date.now()): Promise<void> {
+  await wipeAll();
+  await db.meta.delete('seeded');
+  await ensureSeeded(now);
 }
 
 // ---- prototype PIN gate (not real security; see README) ---------------------

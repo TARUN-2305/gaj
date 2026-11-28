@@ -62,6 +62,16 @@ export interface Order {
   createdAt: number;
 }
 
+/** A shop note or reminder, not tied to a sheet. */
+export interface Memo {
+  id: string;
+  text: string;
+  /** midnight of the day it is due, if any */
+  due?: number;
+  done: boolean;
+  createdAt: number;
+}
+
 export type Issue =
   | { kind: 'unheard'; field: string }
   | { kind: 'unknown_term'; text: string }

@@ -17,6 +17,8 @@ export interface AgentContext {
   filled?: Record<string, number>;
   missing_required?: string[];
   empty_optional?: string[];
+  /** every field this garment has; nothing else exists */
+  fields?: string[];
   recent?: Array<{ heard: string; said: string }>;
   labels?: Record<string, string>;
 }

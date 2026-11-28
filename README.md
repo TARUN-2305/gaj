@@ -115,27 +115,49 @@ Kannada (ಎದೆ *ede*, ಸೊಂಟ *sonta*, ಉದ್ದ *uddha*, ತೋಳ�
 ರವಿಕೆ *ravike*, ಅಂಗಿ *angi*), Hindi, English, and as a kn-IN recogniser writes English words in
 Kannada script (ಚೆಸ್ಟ್, ವೇಸ್ಟ್, ಸ್ಲೀವ್).
 
-## The AI agent (optional, Sarvam)
+## Jarvis: the tool-calling agent (optional, Groq)
 
-With `SARVAM_API_KEY` set, every spoken or typed phrase goes through an agent
-(`sarvam-105b-conversations`, ~0.5 s) after speech recognition. It rewrites what the recogniser
-heard, which may be misheard, glued or mixed-language, into one line of Gaj's command language:
+With `GROQ_API_KEY` set (spare keys `GROQ2`..`GROQ4` are tried when one hits its rate limit),
+Gaj runs as an agent on `openai/gpt-oss-120b` (falls back to `gpt-oss-20b`). It hears the
+tailor, decides what to do and **calls tools**; the tools run in the browser, where the book lives:
 
-| Heard | Agent's line |
+| Tool | What it does |
 |---|---|
-| ಲಕ್ಷ್ಮಿ ಅಕ್ಕ ಅಡಿಕೆ (ravike misheard) | `Lakshmi Akka, blouse` |
+| `update_sheet` | name, garment, values, corrections, notes, done / yes / no / stop, through the sheet engine |
+| `find_customers`, `read_measurements` | the customer book (fuzzy names, area to tell two Sunitas apart) |
+| `create_order` | an order for a named customer or the one just measured; the engine confirms it |
+| `schedule` | trials, deliveries and reminders for a day or a week ("naale yaaru barthare?") |
+| `add_memo`, `list_memos`, `complete_memo` | shop notes and reminders ("somavaara daara tagobeku") |
+| `say`, `stay_quiet` | speaking is a tool too, so a reply can never leak its own format |
+
+What stays exact, in code: the sheet engine checks ranges, reads the set back and saves only after
+the tailor's spoken yes. The agent may answer only a question the tailor has already heard, once per
+turn, so it can never confirm its own read-back or order. Loop: `src/agent/jarvis.ts`, tools:
+`src/agent/tools.ts`, server step: `speech/app/jarvis.py`.
+
+Without a Groq key, Gaj uses Sarvam's thinker below; without either, the rule-based parser.
+
+## The thinker (optional, Sarvam)
+
+With `SARVAM_API_KEY` set and no Groq key, every phrase goes through `sarvam-105b-conversations`,
+which turns what the recogniser heard (misheard, glued or mixed-language) into one line of Gaj's
+command language and may add a short spoken reply:
+
+| Heard | Thinker's line |
+|---|---|
+| ಲಕ್ಷ್ಮಿ ಅಕ್ಕ ರವಿ ಕೆ (ravike split) | `Lakshmi Akka, blouse` |
 | ಉದ್ದ 15 ಎದೆ 36, ಕಾಲು | `length 15, chest 36.25` |
 | ಸೊಂಟ ತಪ್ಪಾಯ್ತು ಮೂವತ್ತೆರಡು ಮಾಡಿ | `waist wrong 32` |
 | कमर गलत है बत्तीस कर दो | `waist wrong 32` |
 | ಎರಡು ರವಿಕೆ ಟ್ರಯಲ್ ಬುಧವಾರ ಡೆಲಿವರಿ ಮುಂದಿನ ಶನಿವಾರ | `2 blouse trial wednesday delivery next saturday` |
 
-The agent decides nothing on its own. Its line runs through the same deterministic state
-machine (range checks, one question at a time, read-back and "haan" before saving), and the app
-rejects the line if it contains any number that was not actually spoken in the transcript
-(`src/speech/agentClient.ts`, tested). An unclear phrase makes Gaj ask again. Without a key the
-agent is off ("AI agent: key not set") and the rule-based parser reads the transcript directly.
+Its line runs through the same state machine (range checks, read-back, "haudu" before saving).
 
-Live check with a key: `docker compose exec speech python agenttest.py`.
+## Testing by voice
+
+`tools/tailor-bot.js` replaces the microphone with a virtual one: paste it into the browser console,
+tap the mic, then `await me.turn('ಲಕ್ಷ್ಮಿ ಅಕ್ಕ')` speaks the line into Gaj, waits for its answer and
+transcribes what Gaj said back. A person or an AI can play the tailor turn by turn.
 
 ## The four-tier input ladder
 
@@ -205,7 +227,7 @@ by default).
 npx vitest run
 ```
 
-**271 tests passing**, including:
+**297 tests passing**, including:
 
 - **122-case parser fixture table** (`src/domain/parser.test.ts`) — Hinglish, Devanagari,
   English, mixed script, every fraction form at least twice, out-of-range, centimetres,

@@ -14,6 +14,11 @@ services:
     build: ./speech
     environment:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ2: ${GROQ2:-}
+      GROQ3: ${GROQ3:-}
+      GROQ4: ${GROQ4:-}
+      GAJ_JARVIS_MODEL: ${GAJ_JARVIS_MODEL:-openai/gpt-oss-120b}
       GAJ_SPEECH_ENGINE: ${GAJ_SPEECH_ENGINE:-auto}
     volumes:
       - gaj-models:/models

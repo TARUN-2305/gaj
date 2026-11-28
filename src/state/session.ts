@@ -11,6 +11,7 @@
 import { normalizeWord, readQuantity, tokenize, type Token } from '../domain/numbers';
 import { LOW_CONFIDENCE_THRESHOLD, isFillerWord, parseUtterance } from '../domain/parser';
 import { GENERIC_SCHEMA, getSchema } from '../domain/schemas';
+import { NAME_MATCH_THRESHOLD, nameSimilarity, nameTokens } from '../domain/names';
 import type {
   FieldSpec,
   GarmentKey,
@@ -262,10 +263,27 @@ export function handle(prev: SessionState, u: Utterance, ctx: Ctx): Step {
       run.fx.push({ type: 'clearDraft' });
       run.say(prompts.start(run.lang));
     } else {
-      run.say(prompts.resume(run.lang, st.resume.customerName ?? '—'));
+      // Not a yes or no: the tailor has moved on. Asking again would loop, so
+      // keep the old draft only if they named that same customer, then
+      // handle what they said as usual.
+      const old = st.resume;
+      st.resume = null;
+      const first = old.customerName ? nameTokens(old.customerName)[0] : undefined;
+      const sameName = !!first && toks.some((t) => nameSimilarity(t.orig, first) >= NAME_MATCH_THRESHOLD);
+      if (sameName) {
+        st.draft = old;
+      } else {
+        run.fx.push({ type: 'clearDraft' });
+      }
+      return proceed(run, toks, text);
     }
     return run.result();
   }
+
+  return proceed(run, toks, text);
+}
+
+function proceed(run: Run, toks: Token[], text: string): Step {
 
   for (const h of handlers) if (h(run, toks)) return run.result();
 

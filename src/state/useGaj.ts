@@ -10,15 +10,18 @@
  *   text on screen + beep.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MeasurementRecord, Order, Tier } from '../domain/types';
+import type { MeasurementRecord, Memo, Order, Tier } from '../domain/types';
+import { Jarvis } from '../agent/jarvis';
+import { sheetView, type ToolEnv } from '../agent/tools';
 import { getSchema } from '../domain/schemas';
-import { callAgent, checkReply, unspokenNumbers } from '../speech/agentClient';
+import { callAgent } from '../speech/agentClient';
 import { MicCapture } from '../speech/capture';
 import { enableOnDevice, Recognizer, requestMic, speechApi, type RecFailure } from '../speech/recognizer';
 import { fetchHealth, playAudio, serverAsr, serverTts, stopAudio, type Health } from '../speech/serverSpeech';
 import { cancelSpeech, onSpeakerStatus, reportServerVoice, speak, type SpeakerStatus } from '../speech/speaker';
 import * as store from './db';
 import { fieldLabel, prompts, type Lang, type Prompt } from './prompts';
+import { endsWithDone } from './commands';
 import { begin, handle, initialState, stop, type Effect, type SessionState, type Utterance } from './session';
 
 const LANG_KEY = 'gaj.lang';
@@ -95,6 +98,12 @@ export function useGaj() {
   const [records, setRecords] = useState<MeasurementRecord[]>([]);
   const recordsRef = useRef<MeasurementRecord[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const ordersRef = useRef<Order[]>([]);
+  const [memos, setMemos] = useState<Memo[]>([]);
+  const memosRef = useRef<Memo[]>([]);
+  const jarvis = useRef(new Jarvis());
+  /** while Jarvis runs a turn, everything the sheet engine says is collected here */
+  const saidSink = useRef<string[] | null>(null);
   const [interim, setInterim] = useState('');
   /** raw recogniser text, and the agent's reading of it */
   const [heard, setHeard] = useState('');
@@ -127,10 +136,13 @@ export function useGaj() {
   }, []);
 
   const reload = useCallback(async () => {
-    const [r, o] = await Promise.all([store.allRecords(), store.allOrders()]);
+    const [r, o, m] = await Promise.all([store.allRecords(), store.allOrders(), store.allMemos()]);
     recordsRef.current = r;
     setRecords(r);
+    ordersRef.current = o;
     setOrders(o);
+    memosRef.current = m;
+    setMemos(m);
   }, []);
 
   const refreshHealth = useCallback(async () => {
@@ -255,6 +267,7 @@ export function useGaj() {
         commit(step.state);
         setMic((m) => ({ ...m, tier: u.tier }));
         lastSpoke.current = step.effects.some((e) => e.type === 'say');
+        for (const e of step.effects) if (e.type === 'say') saidSink.current?.push(e.prompt.text);
         await runEffects(step.effects);
       }),
     [commit, enqueue, runEffects],
@@ -273,15 +286,87 @@ export function useGaj() {
   /**
    * Thinker + filter + executor.
    * The thinker (Sarvam LLM, server-side) reads the situation and what was
-   * heard, and returns commands and possibly a reply. The filter (code) only
-   * lets commands through if every number in them was spoken, and only lets a
-   * reply be spoken if it passes checkReply. The executor (state machine) runs
-   * the commands and still owns range questions, read-back and saving; the
-   * thinker's reply is used only when the state machine has nothing to say.
+   * heard, and returns commands and possibly a reply. Both are used as is (no
+   * filter). The executor (state machine) runs the commands and still owns
+   * range questions, read-back and saving; the thinker's reply is spoken
+   * whenever the state machine has nothing to say.
    */
+  /**
+   * Jarvis (Groq, tool calling). Returns false if it is unavailable or failed,
+   * so the caller falls back to the Sarvam thinker or the plain parser.
+   */
+  const runJarvis = useCallback(
+    async (u: Utterance): Promise<boolean> => {
+      // health read while the speech service was restarting: look again before giving up on the agent
+      const h = healthRef.current?.jarvis ? healthRef.current : await refreshHealth();
+      if (!h?.jarvis || h.jarvis.engine === 'none') return false;
+      const s = sessionRef.current;
+      const said: string[] = [];
+      // the question this turn may answer: only one the tailor had already heard
+      let canAnswer = phaseBeforeParsing.current === 'READBACK' || phaseBeforeParsing.current === 'CLARIFY' || !!s.resume || !!s.orderDraft || !!s.choices;
+      const env: ToolEnv = {
+        exec: async (line) => {
+          // A yes/no can only answer a question Gaj asked before this turn
+          // began, and only once. Otherwise the agent could read back and
+          // confirm its own read-back, saving a sheet the tailor never heard.
+          if (line === 'yes' || line === 'no') {
+            if (!canAnswer) return ['(not run: the tailor has not heard a question yet; wait for their answer)'];
+            canAnswer = false;
+          }
+          const before = said.length;
+          await submit({ transcript: line, confidence: Math.max(u.confidence, 0.9), tier: u.tier });
+          return said.slice(before);
+        },
+        useRecord: (r) => commit({ ...sessionRef.current, lastRecord: r }),
+        sayRecord: (r) => prompts.recordSet(sessionRef.current.lang, r.customerName, r.garment, r.values),
+        sheet: () => sheetView(phaseBeforeParsing.current, sessionRef.current.draft ?? undefined),
+        records: () => recordsRef.current,
+        orders: () => ordersRef.current,
+        memos: () => memosRef.current,
+        saveMemo: async (m) => {
+          await store.saveMemo(m);
+          await reload();
+        },
+        now: () => Date.now(),
+        newId,
+      };
+      const schema = getSchema(s.draft?.garment);
+      const situation = {
+        sheet: env.sheet(),
+        gaj_last_said: s.prompt?.text ?? null,
+        // the field words to use when speaking, in this session's language
+        labels: Object.fromEntries((schema?.fields ?? []).map((f) => [f.key, `${fieldLabel(f, s.lang)} / ${s.lang === 'kn-IN' ? f.labelKn : s.lang === 'hi-IN' ? f.labelHi : f.labelEn}`])),
+        open_memos: memosRef.current.filter((m) => !m.done).length,
+      };
+      setInterim('…');
+      saidSink.current = said;
+      try {
+        const t = await jarvis.current.turn(u.transcript, s.lang, situation, env, () => said.length > 0);
+        // "… aaytu" at the end of a measuring phrase: make sure the sheet gets its done
+        if (endsWithDone(u.transcript) && phaseBeforeParsing.current === 'LISTENING' && sessionRef.current.draft && !t.actions.some((a) => a.includes('"control":"done"'))) {
+          t.actions.push('update_sheet {"control":"done"}');
+          await env.exec('done');
+          t.engineSpoke = said.length > 0;
+        }
+        setUnderstood(t.actions.map((a) => a.replace(/^(\w+)\((.*)\)$/, '$1 $2')).join(' · '));
+        // the sheet engine's words (range question, read-back, saved) are exact; don't talk over them
+        if (t.reply && !t.engineSpoke) await speakReply(t.reply);
+        return true;
+      } catch (e) {
+        console.warn('Jarvis failed, falling back', e);
+        return said.length > 0; // it already acted; don't run the utterance twice
+      } finally {
+        saidSink.current = null;
+        setInterim('');
+      }
+    },
+    [commit, refreshHealth, reload, submit, speakReply],
+  );
+
   const understandAndSubmit = useCallback(
     async (u: Utterance) => {
       setHeard(u.transcript);
+      if (await runJarvis(u)) return;
       const h = healthRef.current;
       if (!h?.agent || h.agent.engine === 'none') {
         setUnderstood('');
@@ -300,6 +385,7 @@ export function useGaj() {
         filled: values,
         missing_required: schema?.fields.filter((f) => f.required && values[f.key] === undefined).map((f) => f.key),
         empty_optional: schema?.fields.filter((f) => !f.required && values[f.key] === undefined).map((f) => f.key),
+        fields: schema?.fields.map((f) => f.key),
         recent: turns.current.slice(-4),
         // the field words to use when speaking, in this session's language
         labels: Object.fromEntries((schema?.fields ?? []).map((f) => [f.key, `${fieldLabel(f, s.lang)} / ${s.lang === 'kn-IN' ? f.labelKn : s.lang === 'hi-IN' ? f.labelHi : f.labelEn}`])),
@@ -314,7 +400,8 @@ export function useGaj() {
         remember();
         return;
       }
-      const reply = r.reply && checkReply(r.reply, { filled: values, transcript: u.transcript, phase: phaseBeforeParsing.current, lang: s.lang }).ok ? r.reply : null;
+      // no filter: whatever the thinker wants to say is spoken
+      const reply = r.reply && r.reply.text.trim() ? r.reply : null;
 
       if (r.unclear || !r.commands) {
         setUnderstood('');
@@ -323,19 +410,22 @@ export function useGaj() {
         remember();
         return;
       }
-      if (unspokenNumbers(r.commands, u.transcript).length) {
-        setUnderstood('');
-        await submit({ ...u, confidence: Math.min(u.confidence, 0.5) }); // a number nobody said: ask again
-        remember();
-        return;
-      }
-      setUnderstood(r.commands);
+      // "customer Geeta Akka, blouse" mixes two forms; the plain one is "Geeta Akka, blouse"
+      let commands = r.commands.replace(/^customer\s+([^,]+),\s*(?=\S)/i, '$1, ');
+      // "armhole 14.5, done": the values first, then the done on its own
+      const tail = /,\s*(done|yes|no|stop)\s*$/i.exec(commands);
+      if (tail && tail.index > 0) commands = commands.slice(0, tail.index);
+      setUnderstood(tail ? `${commands} → ${tail[1]}` : commands);
       lastSpoke.current = false;
-      await submit({ ...u, transcript: r.commands, confidence: Math.max(u.confidence, 0.9) });
+      await submit({ ...u, transcript: commands, confidence: Math.max(u.confidence, 0.9) });
+      if (tail && tail.index > 0) {
+        lastSpoke.current = false;
+        await submit({ ...u, transcript: tail[1]!, confidence: Math.max(u.confidence, 0.9) });
+      }
       if (!lastSpoke.current && reply) await speakReply(reply);
       remember();
     },
-    [submit, speakReply],
+    [runJarvis, submit, speakReply],
   );
 
   const onFailure = useCallback((kind: RecFailure, detail?: string) => {
@@ -438,6 +528,7 @@ export function useGaj() {
         setHeard('');
         setUnderstood('');
         turns.current = [];
+        jarvis.current.reset();
         const partial = await store.getDraft();
         const step = begin(sessionRef.current, partial);
         phaseBeforeParsing.current = step.state.phase;
@@ -533,12 +624,23 @@ export function useGaj() {
     await reload();
   }, [reload]);
 
+  /** Sample data back, nothing else: every demo take starts the same. */
+  const resetDemo = useCallback(async () => {
+    stopSession();
+    await store.resetDemo();
+    jarvis.current.reset();
+    setHeard('');
+    setUnderstood('');
+    await reload();
+  }, [reload, stopSession]);
+
   return {
     lang,
     setLang,
     session,
     records,
     orders,
+    memos,
     interim,
     heard,
     understood,
@@ -556,6 +658,7 @@ export function useGaj() {
     readAloud,
     removeRecord,
     wipe,
+    resetDemo,
   };
 }
 

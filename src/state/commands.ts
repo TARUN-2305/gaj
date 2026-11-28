@@ -108,3 +108,13 @@ export function isStop(toks: Token[]): boolean {
   const hit = findPhrase(toks, STOP);
   return !!hit && hit[0] === 0 && hit[1] === toks.length;
 }
+
+/** The phrase ends with a "done" word ("… armhole hadinaalku, aaytu"). */
+export function endsWithDone(text: string): boolean {
+  const toks = words(text);
+  for (let i = toks.length - 1; i >= Math.max(0, toks.length - 2); i--) {
+    const hit = findPhrase(toks.slice(i), DONE);
+    if (hit && hit[0] === 0 && i + hit[1] === toks.length) return true;
+  }
+  return false;
+}

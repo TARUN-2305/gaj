@@ -33,6 +33,10 @@ export default function SettingsTab({ gaj }: { gaj: Gaj }) {
       <SectionTitle>Speech and AI</SectionTitle>
       <List>
         <Row title="Listening" sub={health ? state(health.asr[lang]) : 'Speech service not reachable, using browser speech'} />
+        <Row
+          title="Jarvis (tool-calling agent)"
+          sub={health?.jarvis?.engine && health.jarvis.engine !== 'none' ? `${health.jarvis.engine}${health.jarvis.problem ? ` · ${health.jarvis.problem.slice(0, 80)}` : ''}` : 'Off: add GROQ_API_KEY to .env'}
+        />
         <Row title="Understanding" sub={health?.agent?.engine && health.agent.engine !== 'none' ? `AI agent: ${health.agent.engine}` : 'AI agent: key not set (rule-based parser)'} />
         <Row title="Voice" sub={health ? state(health.tts[lang]) : 'Browser voice'} />
         <Row title="Sarvam key" sub={health?.sarvam.key === 'set' ? `Set${health.sarvam.problem ? ` · ${health.sarvam.problem}` : ''}` : 'Not set. Add SARVAM_API_KEY to .env for cloud speech and the AI agent.'} />
@@ -55,6 +59,14 @@ export default function SettingsTab({ gaj }: { gaj: Gaj }) {
             }}
           >
             Export JSON
+          </Button>
+          <Button
+            icon="refresh"
+            onClick={async () => {
+              if (window.confirm('Go back to the sample customers, orders and reminder? Everything else on this device is erased.')) await gaj.resetDemo();
+            }}
+          >
+            Reset demo data
           </Button>
           <Button
             variant="danger"
