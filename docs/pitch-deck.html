@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Gaj pitch deck</title><style>
+@page{size:13.333in 7.5in;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI','Nirmala UI',sans-serif;color:#17202a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+section{width:13.333in;height:7.5in;padding:.6in .8in;position:relative;break-after:page;overflow:hidden;background:#fbfaf7}
+section:last-child{break-after:auto}
+section.dark{background:#1d2352;color:#fff;display:flex;flex-direction:column;justify-content:center}
+h1{font-size:80px;line-height:1}h2{font-size:34px;margin-bottom:20px}
+h3{font-size:19px;margin-bottom:8px;color:#3b4cc0}
+p,li{font-size:18px;line-height:1.45}ul{padding-left:22px}li{margin-bottom:7px}
+.k{color:#3b4cc0;font-weight:600;font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+.g{display:grid;gap:18px}.c2{grid-template-columns:1fr 1fr}.c3{grid-template-columns:repeat(3,1fr)}
+.card{background:#fff;border:1px solid #e1ddd3;border-radius:12px;padding:16px 20px}
+table{width:100%;border-collapse:collapse;background:#fff}td,th{border:1px solid #e1ddd3;padding:8px 12px;text-align:left;vertical-align:top;font-size:16px;line-height:1.4}th{background:#eef0fb}
+.src{position:absolute;left:.8in;right:.8in;bottom:.25in;font-size:11px;color:#6b7280}
+.big{font-size:44px;font-weight:700;color:#3b4cc0;line-height:1.1}
+</style></head><body>
+
+<section class="dark">
+<h1>Gaj</h1>
+<p style="font-size:32px;margin-top:18px">The measurement book a tailor only talks to.</p>
+<p style="font-size:22px;margin-top:10px;color:#c9cdf2">ಅಳತೆ ಪುಸ್ತಕ · Kannada + English first, also Hinglish and English</p>
+<p style="margin-top:70px;color:#c9cdf2">Theme: Livelihoods and small business · Karnataka · Round 2 prototype<br>github.com/TARUN-2305/gaj</p>
+</section>
+
+<section><div class="k">Problem / Solution</div><h2>Both hands are on the tape. The pen is not.</h2>
+<div class="g c2"><div class="card"><h3>Problem</h3><ul>
+<li>Measuring needs two hands; writing means stopping, or remembering numbers.</li>
+<li>Notebooks mix languages and shorthand; pages get lost and old customers are measured again.</li>
+<li>Trial and delivery dates live in the tailor's head.</li>
+<li>Typing apps ask for forms and a free hand.</li></ul></div>
+<div class="card"><h3>Solution</h3><ul>
+<li>One tap, then only speech: "Meena akka, ravike. Uddha hadinaidu, ede moovattaaru kaalu."</li>
+<li>The sheet fills itself, fractions included (kaalu, vare, sawa, saadhe).</li>
+<li>Questions impossible values, reads the set back, saves only after a spoken yes.</li>
+<li>Orders, schedule, reminders and old measurements by voice, answered aloud.</li></ul></div></div></section>
+
+<section><div class="k">What is built</div><h2>A voice agent, with the exact parts kept in code</h2>
+<div class="g c3">
+<div class="card"><h3>1. Hear</h3><p>Sarvam speech-to-text. Open-source fallback on our own server: IndicConformer (Kannada, Hindi), Whisper (English).</p></div>
+<div class="card"><h3>2. Think and act</h3><p><b>gpt-oss-120b</b> on Groq calls tools: sheet, customer book, orders, schedule, reminders, speak or stay quiet.</p></div>
+<div class="card"><h3>3. Guard and save</h3><p>A state machine owns range checks, read-back and saving. The agent cannot confirm its own question.</p></div>
+</div>
+<table style="margin-top:22px"><tr><th>Tailor says</th><th>Gaj does</th></tr>
+<tr><td>"Tolu embattu" (an 80 inch sleeve)</td><td>Asks again instead of saving it</td></tr>
+<tr><td>"Aaytu", then "Haudu"</td><td>Reads every value back, then saves</td></tr>
+<tr><td>"Moorru ravike, trial budhavaara"</td><td>Confirms the date aloud, then adds the order</td></tr>
+<tr><td>"Sunita ravike alate heli"</td><td>Asks which Sunita (by area), reads the values</td></tr></table>
+<p style="margin-top:14px;font-size:15px;color:#6b7280">Status: working prototype with 298 automated tests; voice flows checked with synthesised speech. Not yet tried in a working tailor shop.</p></section>
+
+<section><div class="k">Target users / Market</div><h2>Self-employed and small-shop tailors, starting in Karnataka</h2>
+<div class="g c3">
+<div class="card"><div class="big">≈11 million</div><p>custom tailors in India (2025 estimate)</p></div>
+<div class="card"><div class="big">71%</div><p>of them are women, about 8 million</p></div>
+<div class="card"><div class="big">8 in 10</div><p>are self-employed own-account workers</p></div></div>
+<div class="g c2" style="margin-top:22px"><div class="card"><h3>First users</h3><ul>
+<li>Women blouse tailors working from home</li><li>One to three person shops stitching blouses, shirts, trousers</li><li>Speak Kannada mixed with English; may not type comfortably</li></ul></div>
+<div class="card"><h3>Why they would use it</h3><ul>
+<li>Hands stay on the customer and the tape</li><li>A repeat customer's measurements in seconds</li><li>Fewer missed delivery dates</li><li>Price matters: median self-employed tailor earnings are about ₹6,000 a month</li></ul></div></div>
+<div class="src">Source: Data For India, "The rise of 'custom tailoring'" (dataforindia.com/custom-tailoring), from PLFS 2025. National estimates; no Karnataka figure is given there, and the share with smartphones is not measured.</div></section>
+
+<section><div class="k">Technical dependencies</div><h2>If a service gets expensive or disappears, the book still works</h2>
+<table><tr><th>Dependency</th><th>Used for</th><th>List price</th><th>If costly or unavailable</th></tr>
+<tr><td>Sarvam AI (optional)</td><td>Speech in and out; backup agent</td><td>STT ₹0.49 per minute; Bulbul v4 Flash ₹20 per 10,000 characters</td><td>IndicConformer, Whisper and Piper on our server; lower voice quality and accuracy</td></tr>
+<tr><td>Groq API (optional)</td><td>Tool-calling agent</td><td>gpt-oss-120b about $0.15 in / $0.60 out per million tokens*</td><td>Spare keys, smaller model, Sarvam's model, then the rule-based parser. The model is open-weight and can be hosted elsewhere</td></tr>
+<tr><td>Browser (IndexedDB, microphone)</td><td>Storage, capture</td><td>Free</td><td>JSON export; typed input if the microphone fails</td></tr>
+<tr><td>Docker host</td><td>Running the app</td><td>One small server</td><td>Any host or a shop computer; speech models are about 560 MB</td></tr></table>
+<p style="margin-top:18px"><b>Privacy:</b> records stay in the browser. With cloud keys on, audio goes to Sarvam, and transcripts plus the records the agent looks up go to Groq. Without keys, speech is processed on our own server.</p>
+<p style="margin-top:8px"><b>Limits today:</b> free-tier rate limits allow only a few agent steps a minute. No key is needed to start.</p>
+<div class="src">Sarvam prices from sarvam.ai/api-pricing, 30 Nov 2026. *Groq price as reported by third-party pricing sites in Nov 2026; not confirmed on Groq's own page.</div></section>
+
+<section><div class="k">Launch plan</div><h2>Earn trust in a few shops before growing</h2>
+<table><tr><th>When</th><th>Step</th><th>Target</th></tr>
+<tr><td>Month 1</td><td>Sit with 5 tailors in Bengaluru, record where recognition fails, host over HTTPS so phones can use the microphone</td><td>A full measurement saved without touching the screen</td></tr>
+<tr><td>Months 2–3</td><td>Pilot with 25 tailors through self-help groups and tailoring training centres</td><td>Still used weekly after 4 weeks; corrections per sheet falling</td></tr>
+<tr><td>Months 4–6</td><td>Installable phone app, encrypted backup, WhatsApp delivery reminders with consent</td><td>200 active tailors</td></tr>
+<tr><td>Months 7–12</td><td>Other districts, Tamil and Telugu, institutional partners</td><td>1,000 active tailors; running costs covered</td></tr></table>
+<div class="g c2" style="margin-top:18px"><div class="card"><h3>Pricing idea (to be tested)</h3><p>Free: the measurement book with on-server speech. Paid, about ₹99 a month: cloud voice, agent and backup.</p></div>
+<div class="card"><h3>Main risks</h3><p>Recognition in noisy shops, cloud cost per active user, trust in storing customer details. The pilot measures all three before any paid launch.</p></div></div></section>
+
+<section class="dark">
+<h2 style="font-size:50px">The tailor talks. The book fills itself.</h2>
+<p style="font-size:24px">Run it with one command: <b>docker compose up</b>, then open localhost:8080</p>
+<p style="margin-top:30px;color:#c9cdf2;font-size:22px">github.com/TARUN-2305/gaj</p></section>
+</body></html>

@@ -61,7 +61,7 @@ Tap the round mic button. Gaj: *"Hesaru mattu batte heli."*
 Tap **Orders**: the reminder and Meena's order are there. Tap back to **Alate**.
 
 > (voice-over) "It's an agent with tools: the sheet, the customer book, orders, the calendar and reminders.
-> All of it stays on this phone."
+> The book stays in the shop's own browser."
 
 ## 2:20 – 2:40 · An old customer
 
