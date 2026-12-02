@@ -273,13 +273,14 @@ self-hosted Hind / Hind Mysuru so Latin, Devanagari and Kannada render offline.
 
 Watch **Gaj** in action—a voice-first measurement (*naap*) book built for Indian tailors that lets you record measurements hands-free in Kannada and English, catch out-of-range errors, and manage shop orders by voice.
 
-[![Gaj Demo | A Voice-First Measurement Book for Indian Tailors]](https://youtu.be/UZJ8BCwTN88)
+[![Watch the Demo on YouTube](https://shields.io)](https://youtu.be/UZJ8BCwTN88)
 
 ### What's Covered in the Walkthrough:
-* **00:00** – Meet Gaj: Solving hands-busy measurement tracking
-* **00:16** – Taking blouse measurements by voice (Kannada & English)
-* **00:44** – Voice readback, corrections, and saving records
-* **01:10** – Automatic validation catching out-of-range entries (e.g., an 80-inch sleeve)
-* **01:23** – Opening saved records and scheduling trials & deliveries
-* **01:48** – Checking daily schedules and setting voice shop reminders
-* **02:08** – Searching for returning customers by voice
+* **[00:00](https://youtu.be)** – Meet Gaj: Solving hands-busy measurement tracking
+* **[00:16](https://youtu.be)** – Taking blouse measurements by voice (Kannada & English)
+* **[00:44](https://youtu.be)** – Voice readback, corrections, and saving records
+* **[01:10](https://youtu.be)** – Automatic validation catching out-of-range entries (e.g., an 80-inch sleeve)
+* **[01:23](https://youtu.be)** – Opening saved records and scheduling trials & deliveries
+* **[01:48](https://youtu.be)** – Checking daily schedules and setting voice shop reminders
+* **[02:08](https://youtu.be)** – Searching for returning customers by voice
+
