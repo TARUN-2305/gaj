@@ -268,3 +268,18 @@ understood), **Customers** (search, record detail, read aloud, delete), **Orders
 upcoming, past) and **Settings** (language, which speech/AI engines are active, Sarvam key
 status, PIN, export, erase). 16px text, light by default, dark follows the system. Fonts are
 self-hosted Hind / Hind Mysuru so Latin, Devanagari and Kannada render offline.
+
+## 🎥 Demo
+
+Watch **Gaj** in action—a voice-first measurement (*naap*) book built for Indian tailors that lets you record measurements hands-free in Kannada and English, catch out-of-range errors, and manage shop orders by voice.
+
+[![Gaj Demo | A Voice-First Measurement Book for Indian Tailors](https://youtube.com)](https://youtu.be/UZJ8BCwTN88)
+
+### What's Covered in the Walkthrough:
+* **00:00** – Meet Gaj: Solving hands-busy measurement tracking
+* **00:16** – Taking blouse measurements by voice (Kannada & English)
+* **00:44** – Voice readback, corrections, and saving records
+* **01:10** – Automatic validation catching out-of-range entries (e.g., an 80-inch sleeve)
+* **01:23** – Opening saved records and scheduling trials & deliveries
+* **01:48** – Checking daily schedules and setting voice shop reminders
+* **02:08** – Searching for returning customers by voice
