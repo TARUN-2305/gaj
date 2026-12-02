@@ -273,7 +273,7 @@ self-hosted Hind / Hind Mysuru so Latin, Devanagari and Kannada render offline.
 
 Watch **Gaj** in action—a voice-first measurement (*naap*) book built for Indian tailors that lets you record measurements hands-free in Kannada and English, catch out-of-range errors, and manage shop orders by voice.
 
-[![Gaj Demo | A Voice-First Measurement Book for Indian Tailors](https://youtube.com)](https://youtu.be/UZJ8BCwTN88)
+[![Gaj Demo | A Voice-First Measurement Book for Indian Tailors]](https://youtu.be/UZJ8BCwTN88)
 
 ### What's Covered in the Walkthrough:
 * **00:00** – Meet Gaj: Solving hands-busy measurement tracking
